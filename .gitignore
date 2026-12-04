@@ -2,3 +2,14 @@ node_modules
 dist
 *.tgz
 *.log
+ios/
+android/
+.vscode/
+.env
+ROADMAP.md
+
+.DS_Store
+
+IMPLEMENTATION_PLAN.md
+
+example/.expo/

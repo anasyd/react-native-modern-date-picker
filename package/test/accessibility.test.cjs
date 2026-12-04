@@ -1,0 +1,165 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { createRequire } = require("node:module");
+const { resolve } = require("node:path");
+const { test } = require("node:test");
+const { runInThisContext } = require("node:vm");
+const React = require("react");
+const { act, create } = require("react-test-renderer");
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let reduceMotion;
+let onReduceMotionChange;
+let fontScale;
+let animationCount;
+let scrollOffsets;
+const FlatList = React.forwardRef(function MockFlatList(props, ref) {
+  React.useImperativeHandle(ref, () => ({
+    scrollToIndex() {},
+    scrollToOffset: ({ offset }) => scrollOffsets.push(offset),
+  }));
+  return React.createElement("FlatList", props, props.data.map((item, index) =>
+    React.createElement(React.Fragment, { key: props.keyExtractor(item, index) },
+      props.renderItem({ item, index })
+    )
+  ));
+});
+
+const native = {
+  AccessibilityInfo: {
+    isReduceMotionEnabled: async () => reduceMotion,
+    addEventListener(event, listener) {
+      assert.equal(event, "reduceMotionChanged");
+      onReduceMotionChange = listener;
+      return { remove: () => { onReduceMotionChange = undefined; } };
+    },
+  },
+  Animated: {
+    Value: class { setValue() {} },
+    View: "Animated.View",
+    timing: () => { animationCount++; },
+    parallel: () => ({ start: (callback) => callback({ finished: true }), stop() {} }),
+  },
+  Easing: { out() {}, in() {} },
+  FlatList,
+  Modal: "Modal",
+  I18nManager: { isRTL: false },
+  Platform: { OS: "ios", select: (options) => options.ios ?? options.default },
+  Pressable: "Pressable",
+  ScrollView: React.forwardRef(function MockScrollView(props, ref) {
+    React.useImperativeHandle(ref, () => ({ scrollTo: ({ y }) => scrollOffsets.push(y) }));
+    return React.createElement("ScrollView", props);
+  }),
+  StyleSheet: { create: (styles) => styles },
+  Text: "Text",
+  TouchableOpacity: "TouchableOpacity",
+  View: "View",
+  useWindowDimensions: () => ({ fontScale, height: 800 }),
+};
+
+const filename = resolve(__dirname, "../dist/index.js");
+const load = runInThisContext(`(function (require, exports) { ${readFileSync(filename, "utf8")}\n})`, { filename });
+const exportsUnderTest = {};
+load((name) => name === "react-native" ? native : createRequire(filename)(name), exportsUnderTest);
+const { default: ModernDatePicker } = exportsUnderTest;
+
+async function mount(t, props, settings = {}) {
+  reduceMotion = settings.reduceMotion ?? true;
+  fontScale = settings.fontScale ?? 1;
+  scrollOffsets = [];
+  animationCount = 0;
+  const options = { open: true, onClose() {}, locale: "en-US", ...props };
+  let renderer;
+  await act(async () => { renderer = create(React.createElement(ModernDatePicker, options)); });
+  t.after(() => act(() => renderer.unmount()));
+  return {
+    root: renderer.root,
+    update: (changes) => act(() => renderer.update(React.createElement(ModernDatePicker, { ...options, ...changes }))),
+    control: (label) => renderer.root.find((node) =>
+      typeof node.type === "string" && node.props.accessibilityLabel === label
+    ),
+  };
+}
+
+test("calendar announces full dates and exposes selected and disabled states across views", async (t) => {
+  const picker = await mount(t, {
+    defaultValue: new Date(2024, 4, 15),
+    minDate: new Date(2024, 4, 10),
+    maxDate: new Date(2024, 4, 20),
+  });
+  const { control } = picker;
+  assert.deepEqual(control("Wednesday, May 15, 2024").props.accessibilityState, { selected: true, disabled: false });
+  assert.deepEqual(control("Thursday, May 9, 2024").props.accessibilityState, { selected: false, disabled: true });
+  assert.equal(control("Previous").props.accessibilityRole, "button");
+  assert.equal(control("Next").props.accessibilityRole, "button");
+  act(() => control("Select month").props.onPress());
+  assert.deepEqual(control("Open May").props.accessibilityState, { selected: true, disabled: false });
+  assert.deepEqual(control("Open June").props.accessibilityState, { selected: false, disabled: true });
+  assert.equal(control("Next").props.accessibilityRole, "button");
+  act(() => control("Select year").props.onPress());
+  assert.deepEqual(control("Open year 2024").props.accessibilityState, { selected: true, disabled: false });
+  assert.deepEqual(control("Open year 2025").props.accessibilityState, { selected: false, disabled: true });
+});
+
+test("range endpoints are labelled and clearing removes range selection", async (t) => {
+  const { control, update } = await mount(t, {
+    range: true,
+    defaultValue: new Date(2024, 4, 15),
+    rangeValue: { start: new Date(2024, 4, 12), end: new Date(2024, 4, 14) },
+  });
+  assert.match(control("Sunday, May 12, 2024").props.accessibilityHint, /Range start/);
+  assert.equal(control("Monday, May 13, 2024").props.accessibilityState.selected, true);
+  assert.match(control("Tuesday, May 14, 2024").props.accessibilityHint, /Range end/);
+  act(() => control("Clear range").props.onPress());
+  update({ rangeValue: { start: null, end: null } });
+  assert.equal(control("Monday, May 13, 2024").props.accessibilityState.selected, false);
+});
+
+test("adjustable wheels announce their values and honor intervals and time limits", async (t) => {
+  let result;
+  const { control, root } = await mount(t, {
+    mode: "time", is24Hour: false,
+    defaultValue: new Date(2024, 4, 15, 9, 30),
+    minTime: { hour: 9, minute: 30 }, maxTime: { hour: 11, minute: 50 },
+    minuteInterval: 15, onChange: (value) => { result = value; },
+  });
+  const adjust = (label, actionName) =>
+    act(() => control(label).props.onAccessibilityAction({ nativeEvent: { actionName } }));
+  assert.equal(control("Hours").props.accessibilityRole, "adjustable");
+  assert.equal(control("Hours").props.accessibilityValue.text, "09");
+  assert.equal(control("Minutes").props.accessibilityValue.text, "30");
+  assert.equal(control("AM or PM").props.accessibilityValue.text, "AM");
+  assert.equal(control("AM or PM").props.accessibilityState.disabled, true);
+  adjust("AM or PM", "increment");
+  adjust("Minutes", "decrement");
+  assert.deepEqual(scrollOffsets, []);
+  adjust("Minutes", "increment");
+  adjust("Hours", "increment");
+  assert.equal(scrollOffsets.length, 2);
+  assert.equal(control("Minutes").props.accessibilityValue.text, "45");
+  assert.equal(control("Hours").props.accessibilityValue.text, "10");
+  act(() => control("Done").props.onPress());
+  assert.equal(result.getHours(), 10);
+  assert.equal(result.getMinutes(), 45);
+});
+
+test("24-hour wheels omit the period and scale row geometry with system text size", async (t) => {
+  const { control, root } = await mount(t, {
+    mode: "time",
+    defaultValue: new Date(2024, 4, 15, 20, 5),
+  }, { fontScale: 2 });
+  assert.equal(control("Hours").props.accessibilityValue.text, "20");
+  assert.equal(control("Minutes").props.accessibilityValue.text, "05");
+  const wheels = root.findAllByType("ScrollView").filter((view) => view.props.accessibilityRole === "adjustable");
+  assert.equal(wheels.length, 2);
+  assert.equal(wheels[0].props.snapToInterval, 120);
+  assert.equal(wheels[0].props.contentContainerStyle.paddingVertical, 240);
+});
+
+test("reduced motion updates the wheel deceleration without dismissing the picker", async (t) => {
+  const { control } = await mount(t, { mode: "time" });
+  assert.equal(control("Hours").props.decelerationRate, 0);
+  act(() => onReduceMotionChange(false));
+  assert.equal(control("Hours").props.decelerationRate, "fast");
+});

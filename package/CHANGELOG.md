@@ -1,18 +1,18 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+## Unreleased
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project adheres (lightly) to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- Added caller-owned modal and inline rendering, locale-aware week starts, RTL calendars, and localized wheel labels.
+- Fixed invalid and contradictory constraints, leap-day age cutoffs, same-day ranges, controlled values, and time-wheel snapping.
+- Time and datetime now call selection callbacks on confirmation. Supply an `onHaptic` adapter to connect the picker to an app's haptic provider.
+- Added screen-reader states and adjustable time controls, system text scaling, and reduced-motion support.
+- Added an Expo gallery, package contract tests, and a verified tarball release workflow.
 
-## [Unreleased]
+## 1.2.1
 
-### Changed
+Source and the original npm tarball are available in the [GitHub release](https://github.com/anasyd/react-native-modern-date-picker/releases/tag/v1.2.1).
 
-- Revised theming semantics: `primary` now applies to all background surfaces; `secondary` becomes the foreground/text color. Selected state flips colors (`secondary` background with `primary` text). Muted/disabled/divider/today border derive from `secondary` with opacity.
-- Backwards compatibility: Supplying only `primary` or only `secondary` keeps legacy-ish behavior without forced flip.
-- Added `selectionFlip` toggle (default true when both primary & secondary) and `autoContrast` (default on) with `contrastThreshold` to ensure readable text and selection states.
-
-## [1.1.0] - 2025-09-18
+## 1.1.0 - 2025-09-18
 
 ### Added
 
@@ -36,10 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 - Date radius behavior: circle shape now applied when `selectedDateRadius` is `undefined`.
 - Consistent today border rendering even without selection.
 
-## [1.0.0] - 2025-09-??
+## 1.0.0
 
 ### Added
 
 - Initial release of modern bottom-sheet date picker with days / months / years modes, animated sheet, and basic theming.
-
-[1.1.0]: https://github.com/anasyd/react-native-modern-date-picker/releases/tag/v1.1.0

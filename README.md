@@ -1,152 +1,116 @@
 # @anasyd/react-native-modern-date-picker
 
-Unified modern, customizable date picker for both Expo and bare React Native. Blur is optional—inject it yourself with `expo-blur` (Expo) or `@react-native-community/blur` (bare). If you skip blur you'll get a simple dim backdrop (or no backdrop if you disable it).
+A customizable React Native calendar and time picker for Expo and bare React Native apps.
 
-Example app:
+[![npm version](https://img.shields.io/npm/v/@anasyd/react-native-modern-date-picker)](https://www.npmjs.com/package/@anasyd/react-native-modern-date-picker)
+[![CI](https://github.com/anasyd/react-native-modern-date-picker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anasyd/react-native-modern-date-picker/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/anasyd/react-native-modern-date-picker/blob/main/LICENSE)
 
-- `example` (Expo)
+- Pick a date, time, datetime, or date range.
+- Apply date, age, and business-hour limits.
+- Customize the light and dark themes, weekday order, and locale.
+- Render inline or wrap the picker in your own modal.
+- Use TypeScript declarations and optional haptic feedback.
 
-## Features
+[Install](#install) · [Quick start](#quick-start) · [API](#api) · [Development](#development)
 
-## Build & Publish (maintainers)
-
-```sh
-# Build TS -> dist
-npm run build
-
-# (Optional) local test install
-npm run pack
-
-# Publish (requires npm login)
-npm run publish
-```
-
-Version bump (patch | minor | major):
+## Install
 
 ```sh
-cd package
-npm version patch
-git push && git push --tags
-npm publish --access public
+npm install @anasyd/react-native-modern-date-picker
 ```
 
-Consider adding a CHANGELOG.md if release cadence grows.
+The registry currently serves **1.2.1**. Use the [v1.2.1 release](https://github.com/anasyd/react-native-modern-date-picker/releases/tag/v1.2.1) for that version's source and documentation. The examples below describe the upcoming inline API in the repository source. The package declares React 18+ and React Native 0.65+ as peers. The example tests the versions pinned in its lockfile.
 
-## Color Roles (quick reference)
-
-Primary -> selectedBackground, todayBorder
-Secondary -> headerBackgroundColor, surface
-All tokens can be overridden directly via theme.colors.
-style={StyleSheet.absoluteFill}
-/>
-</Animated.View>
-)}
-/>;
-
-````
-
-## No Backdrop
+## Quick start
 
 ```tsx
-<ModernDatePicker open={open} onClose={onClose} showDefaultBackdrop={false} />
-````
+import { useState } from "react";
+import DatePicker from "@anasyd/react-native-modern-date-picker";
 
-## Theming
+export default function BookingDate() {
+  const [date, setDate] = useState<Date | null>(null);
+  return <DatePicker value={date} onChange={setDate} minDate={new Date()} />;
+}
+```
 
-Props on the theme object:
-
-### Example
+### Business hours in a modal
 
 ```tsx
-<ModernDatePicker
-  open={open}
-  onClose={() => setOpen(false)}
-  value={value}
-  onChange={setValue}
-  theme={{
-    preset: "light",
-    primary: "#2563eb",
-    secondary: "#f3f4f6",
-    radius: 16, // global fallback
-  }}
-/>
+import { useState } from "react";
+import { Button, Modal, View } from "react-native";
+import DatePicker from "@anasyd/react-native-modern-date-picker";
+
+export default function AppointmentTime() {
+  const [open, setOpen] = useState(false);
+  const [time, setTime] = useState<Date | null>(null);
+  return (
+    <View>
+      <Button title="Choose appointment time" onPress={() => setOpen(true)} />
+      <Modal visible={open} onRequestClose={() => setOpen(false)}>
+        <DatePicker
+          mode="time"
+          value={time}
+          onChange={setTime}
+          onSelect={() => setOpen(false)}
+          minTime={{ hour: 9, minute: 0 }}
+          maxTime={{ hour: 17, minute: 0 }}
+          minuteInterval={15}
+        />
+        <Button title="Cancel" onPress={() => setOpen(false)} />
+      </Modal>
+    </View>
+  );
+}
 ```
 
-Color targets:
+### Range and theme
 
-### Exported Presets
+```tsx
+import { useState } from "react";
+import DatePicker, { createTheme } from "@anasyd/react-native-modern-date-picker";
 
-```ts
-import ModernDatePicker, {
-  DefaultThemes,
-} from "@anasyd/react-native-modern-date-picker";
-// DefaultThemes.dark and DefaultThemes.light are exported for convenience
+const theme = createTheme({ preset: "light", palette: { accent: "#0e7490" } });
+
+export default function StayDates() {
+  const [range, setRange] = useState<{ start: Date | null; end: Date | null }>({
+    start: null,
+    end: null,
+  });
+  return <DatePicker range rangeValue={range} onRangeChange={setRange} theme={theme} />;
+}
 ```
 
-## Android Blur Note
+## API
 
-## Backdrop / Blur API
+| Props | Behavior |
+| --- | --- |
+| `mode`, `range` | Date mode by default. Use `time` or `datetime` for wheels, or `range` for two calendar endpoints. |
+| `value`, `defaultValue` | Use `value` for a controlled selection and `null` to clear it. Use `defaultValue` for an initial uncontrolled value. |
+| `rangeValue`, `onRangeChange` | Read and update the range as `{ start, end }`, with nullable endpoints. |
+| `onChange`, `onSelect` | Date selection and time confirmation call both in that order. Range completion calls `onRangeChange` before `onSelect`. |
+| `minDate`, `maxDate`, `minAge`, `maxAge` | Inclusive calendar limits. Age limits use completed years and treat March 1 as the birthday for February 29 births in non-leap years. |
+| `minTime`, `maxTime`, `minuteInterval`, `is24Hour` | Inclusive time limits with `{ hour, minute }` bounds. Defaults are one-minute steps and 24-hour labels. |
+| `locale`, `firstDayOfWeek`, `weekStartsOn`, `showOutsideDays` | Configure locale, week start, and adjacent-month visibility. `firstDayOfWeek` takes precedence over the alias. |
+| `theme`, `style`, `testID` | Configure theme tokens, container styles, and a test selector. |
+| `onHaptic`, `haptics` | Provide a callback for light and medium feedback. Set `haptics={false}` to suppress it. |
 
-Props:
+Date and range values use local calendar days. Time and datetime edits stay in the picker until **Done**. A second tap on the same day completes a range. A tap on an earlier day starts a new range. When an initial time falls between valid slots, the picker chooses the nearest slot and favors the earlier one on a tie.
 
-Default behavior: a black overlay with animated opacity.
+Use `createTheme` to resolve a preset and custom colors, `extendTheme` to override an existing theme, and `ThemeProvider` with `useTheme` to share it. For haptics, pass a callback that invokes the vibration or haptic provider already used by your app. See the [Expo adapter](https://github.com/anasyd/react-native-modern-date-picker/blob/main/example/haptics.js).
 
-## Develop, build, and publish
-
-This repo uses npm workspaces. At the repo root:
-
-Build the package:
+## Development
 
 ```sh
-npm run build
+npm ci --prefix package
+npm ci --prefix example
+npm test
+npm run check
+npm run start:example
 ```
 
-Pack (creates a tarball you can install for testing):
-
-```sh
-npm run pack
-```
-
-Publish (requires npm auth):
-
-```sh
-npm run publish
-```
-
-## Run the example apps
-
-```sh
-cd example
-npm install
-npm start
-```
-
-Note: Examples depend on published packages from npm (no local file: links), so ensure you publish first when testing on fresh clones/CI.
-
-## Versioning and releases
-
-Single package release workflow:
-
-1. Bump version (patch | minor | major):
-
-```sh
-cd package && npm version patch
-```
-
-2. Push changes and tags:
-
-```sh
-git push && git push --tags
-```
-
-3. Publish:
-
-```sh
-cd package && npm publish --access public
-```
-
-Optional: Use a changelog tool (e.g., Changesets, conventional-changelog) if you’d like automated release notes.
+See [contributing and releases](https://github.com/anasyd/react-native-modern-date-picker/blob/main/CONTRIBUTING.md) and the [changelog](https://github.com/anasyd/react-native-modern-date-picker/blob/main/package/CHANGELOG.md).
 
 ## License
 
-MIT
+[MIT](https://github.com/anasyd/react-native-modern-date-picker/blob/main/LICENSE)
