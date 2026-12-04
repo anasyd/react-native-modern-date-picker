@@ -37,14 +37,10 @@ function renderPicker(props = {}) {
       ],
     },
     "react-native": native,
-    "expo-haptics": {
-      ImpactFeedbackStyle: { Light: "light" },
-      impactAsync: async (style) => haptics.push(style),
-    },
     "./wheel-interaction": require("../dist/wheel-interaction"),
   };
   vm.runInNewContext(pickerSource, { exports, require: (name) => modules[name] ?? require(`../dist/${name.slice(2)}`) });
-  const tree = exports.default({ defaultValue: new Date(2025, 0, 1, 9, 5), ...props });
+  const tree = exports.default({ defaultValue: new Date(2025, 0, 1, 9, 5), onHaptic: (style) => { haptics.push(style); }, ...props });
   return { tree, haptics, stateUpdates };
 }
 

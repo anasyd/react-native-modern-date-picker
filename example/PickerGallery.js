@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { playPickerHaptic } from "./haptics";
 import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
 
 const themes = {
@@ -104,6 +105,7 @@ function PickerDemo({ sample, theme }) {
         <View style={styles.overlay}>
           <ScrollView contentContainerStyle={styles.modalContainer}>
             <ModernDatePicker
+              onHaptic={playPickerHaptic}
               key={session}
               {...sample.props}
               onSelect={() => setOpen(false)}
@@ -131,6 +133,7 @@ function PresentationDemos({ theme }) {
         <Text style={styles.cardTitle}>Inline calendar</Text>
         <SelectedValue value={inlineDate} />
         <ModernDatePicker
+          onHaptic={playPickerHaptic}
           value={inlineDate}
           onChange={setInlineDate}
           theme={theme}
@@ -155,6 +158,7 @@ function PresentationDemos({ theme }) {
                     Choose a delivery date
                   </Text>
                   <ModernDatePicker
+                    onHaptic={playPickerHaptic}
                     onSelect={closeModal}
                     value={modalDate}
                     onChange={setModalDate}

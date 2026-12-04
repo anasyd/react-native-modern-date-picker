@@ -36,7 +36,6 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   I18nManager,
-  Vibration,
 } from "react-native";
 import {
   get24Hour,
@@ -355,7 +354,8 @@ export type ModernDatePickerProps = {
   is24Hour?: boolean;
   minuteInterval?: 1 | 2 | 3 | 4 | 5 | 6 | 10 | 12 | 15 | 20 | 30;
   // Haptic feedback
-  haptics?: boolean; // Enable/disable haptic feedback (default: true)
+  haptics?: boolean;
+  onHaptic?: (intensity: "light" | "medium") => void | Promise<void>;
   // Theming: you can pass a resolved Theme or a CreateThemeInput
   theme?: Theme | CreateThemeInput;
   locale?: string;
@@ -491,6 +491,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   is24Hour = true,
   minuteInterval = 1,
   haptics = true,
+  onHaptic,
   theme,
   locale,
   firstDayOfWeek,
@@ -583,69 +584,14 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     };
   }, []);
 
-  // Improved haptic feedback utility
-  const triggerHaptic = (intensity: "light" | "medium" | "heavy" = "light") => {
-    if (!haptics) return; // Skip if haptics disabled
-
+  const triggerHaptic = (intensity: "light" | "medium") => {
+    if (!haptics || !onHaptic) return;
     try {
-      // Try Expo Haptics first (works for both Expo and bare RN if installed)
-      try {
-        const ExpoHaptics = require("expo-haptics");
-        const impactStyle =
-          intensity === "light"
-            ? ExpoHaptics.ImpactFeedbackStyle.Light
-            : intensity === "medium"
-            ? ExpoHaptics.ImpactFeedbackStyle.Medium
-            : ExpoHaptics.ImpactFeedbackStyle.Heavy;
-        void ExpoHaptics.impactAsync(impactStyle).catch(() => {});
-        return;
-      } catch {
-        // Expo Haptics not available, try other methods
-      }
-
-      if (Platform.OS === "ios") {
-        // Try iOS HapticFeedback if available
-        try {
-          const { HapticFeedback } = require("react-native");
-          HapticFeedback.impactAsync(
-            intensity === "light"
-              ? "light"
-              : intensity === "medium"
-              ? "medium"
-              : "heavy"
-          );
-          return;
-        } catch {
-          // Don't fallback to vibration on iOS
-        }
-      } else if (Platform.OS === "android") {
-        // Try React Native Haptic Feedback library (preferred for Android)
-        try {
-          const ReactNativeHapticFeedback = require("react-native-haptic-feedback");
-          const options = {
-            enableVibrateFallback: true,
-            ignoreAndroidSystemSettings: false,
-          };
-
-          const feedbackType =
-            intensity === "light"
-              ? "impactLight"
-              : intensity === "medium"
-              ? "impactMedium"
-              : "impactHeavy";
-
-          ReactNativeHapticFeedback.trigger(feedbackType, options);
-          return;
-        } catch {
-          // Fallback to vibration for bare React Native on Android
-          Vibration.vibrate(intensity === "light" ? 1 : intensity === "medium" ? 2 : 3);
-        }
-      }
-    } catch (error) {
-      // Silently fail if haptics not available
+      void Promise.resolve(onHaptic(intensity)).catch(() => {});
+    } catch {
+      // Feedback failures should not interrupt selection.
     }
   };
-
 
   const cursorYear = cursor.getFullYear();
   useEffect(() => {

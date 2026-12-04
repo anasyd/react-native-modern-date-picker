@@ -14,7 +14,7 @@ assert.equal(report.version, manifest.version);
 assert.ok(fs.statSync(path.join(root, "package", report.filename)).size > 0);
 
 const packedFiles = new Set(report.files.map((file) => file.path));
-for (const required of [manifest.main, manifest.types, "package.json", "README.md", "src/index.tsx"]) {
+for (const required of [manifest.main, manifest.types, manifest["react-native"], "package.json", "README.md", "CHANGELOG.md", "LICENSE"]) {
   assert.ok(packedFiles.has(required), `Missing from tarball: ${required}`);
 }
 
@@ -24,7 +24,7 @@ for (const file of packedFiles) {
     /^(?:dist\/.+|src\/.+|package\.json|README\.md|LICENSE(?:\.md)?|CHANGELOG\.md)$/,
     `Unexpected tarball entry: ${file}`,
   );
-  assert.doesNotMatch(file, /(?:^|\/)(?:node_modules|\.env[^/]*)(?:\/|$)/);
+  assert.doesNotMatch(file, /(?:^|\/)(?:node_modules|ROADMAP\.md|IMPLEMENTATION_PLAN\.md|\.env[^/]*)(?:\/|$)/);
 }
 assert.deepEqual(report.bundled, [], "Unexpected bundled dependencies");
 

@@ -4,6 +4,7 @@ import { registerRootComponent } from "expo";
 import { Button, View, Text, ScrollView, StyleSheet, Modal, Pressable } from "react-native";
 
 import PickerGallery from "./PickerGallery";
+import { playPickerHaptic } from "./haptics";
 import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
 
 function App() {
@@ -58,6 +59,7 @@ function App() {
         {showInlinePicker && (
           <View style={styles.pickerContainer}>
             <ModernDatePicker
+              onHaptic={playPickerHaptic}
               mode="date"
               value={inlineValue}
               onChange={setInlineValue}
@@ -133,6 +135,7 @@ function App() {
           />
           <View style={styles.modalContent} pointerEvents="box-none">
             <ModernDatePicker
+              onHaptic={playPickerHaptic}
               mode="date"
               value={dateValue}
               onChange={setDateValue}
@@ -167,6 +170,7 @@ function App() {
           />
           <View style={styles.modalContent} pointerEvents="box-none">
             <ModernDatePicker
+              onHaptic={playPickerHaptic}
               mode="time"
               value={timeValue}
               onChange={setTimeValue}
@@ -203,6 +207,7 @@ function App() {
           />
           <View style={styles.modalContent} pointerEvents="box-none">
             <ModernDatePicker
+              onHaptic={playPickerHaptic}
               mode="datetime"
               value={datetimeValue}
               onChange={setDatetimeValue}
@@ -239,6 +244,7 @@ function App() {
           />
           <View style={styles.modalContent} pointerEvents="box-none">
             <ModernDatePicker
+              onHaptic={playPickerHaptic}
               mode="date"
               value={ageValue}
               onChange={setAgeValue}
@@ -274,6 +280,7 @@ function App() {
           />
           <View style={styles.modalContent} pointerEvents="box-none">
             <ModernDatePicker
+              onHaptic={playPickerHaptic}
               mode="time"
               value={businessHoursValue}
               onChange={setBusinessHoursValue}
