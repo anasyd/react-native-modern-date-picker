@@ -1,0 +1,150 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { test } = require("node:test");
+const vm = require("node:vm");
+const React = require("react");
+
+const pickerSource = fs.readFileSync(require.resolve("../dist/index.js"), "utf8");
+
+function renderPicker(props = {}) {
+  const haptics = [];
+  const stateUpdates = [];
+  const exports = {};
+  const native = {
+    I18nManager: { isRTL: false },
+    useWindowDimensions: () => ({ height: 320, fontScale: 1 }),
+    Animated: { Value: class {}, View: "AnimatedView" },
+    FlatList: "FlatList",
+    Modal: "Modal",
+    Platform: { OS: "ios", select: (options) => options.ios },
+    Pressable: "Pressable",
+    ScrollView: "ScrollView",
+    StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
+    Text: "Text",
+    TouchableOpacity: "TouchableOpacity",
+    View: "View",
+  };
+  const modules = {
+    react: {
+      ...React,
+      useContext: (context) => context._currentValue,
+      useEffect: () => {},
+      useMemo: (create) => create(),
+      useRef: (current) => ({ current }),
+      useState: (initial) => [
+        typeof initial === "function" ? initial() : initial,
+        (update) => stateUpdates.push(update),
+      ],
+    },
+    "react-native": native,
+    "expo-haptics": {
+      ImpactFeedbackStyle: { Light: "light" },
+      impactAsync: async (style) => haptics.push(style),
+    },
+    "./wheel-interaction": require("../dist/wheel-interaction"),
+  };
+  vm.runInNewContext(pickerSource, { exports, require: (name) => modules[name] ?? require(`../dist/${name.slice(2)}`) });
+  const tree = exports.default({ defaultValue: new Date(2025, 0, 1, 9, 5), ...props });
+  return { tree, haptics, stateUpdates };
+}
+
+function findAll(node, predicate) {
+  if (!React.isValidElement(node)) return [];
+  if (typeof node.type === "function") return findAll(node.type(node.props), predicate);
+  return [
+    ...(predicate(node) ? [node] : []),
+    ...React.Children.toArray(node.props.children).flatMap((child) => findAll(child, predicate)),
+  ];
+}
+
+function style(node) {
+  return Object.assign({}, ...[node.props.style].flat());
+}
+
+test("short calendar sheets shrink the scrollable body below the header", () => {
+  const { tree } = renderPicker();
+  const sheet = tree;
+  const [header, divider, body] = React.Children.toArray(sheet.props.children);
+  assert.ok(header);
+  assert.ok(divider);
+  assert.equal(style(body).height, 180);
+  assert.equal(findAll(body, (node) => node.type === "ScrollView").length, 1);
+});
+
+test("narrow calendars fit the labels and markers within flexible day columns", () => {
+  const { tree } = renderPicker();
+  const dayCells = findAll(tree, (node) => node.type === "TouchableOpacity" &&
+    style(node).flex === 1);
+  assert.ok(dayCells.length >= 28);
+  for (const cell of dayCells) {
+    assert.equal(style(cell).minWidth, 0);
+    assert.equal(style(cell.props.children).width, "100%");
+    assert.equal(style(cell.props.children).maxWidth, 36);
+  }
+  const weekdays = findAll(tree, (node) => node.type === "Text" && style(node).minWidth === 0);
+  assert.equal(weekdays.length, 7);
+  assert.ok(weekdays.every((node) => style(node).flex === 1));
+});
+
+test("short and narrow 12-hour sheets can clip outer rows while retaining three flexible wheel columns", () => {
+  const { tree } = renderPicker({ mode: "time", is24Hour: false });
+  const [viewport] = findAll(tree, (node) => style(node).overflow === "hidden" && style(node).justifyContent === "center");
+  assert.equal(style(viewport).justifyContent, "center");
+  assert.equal(findAll(viewport, (node) => node.props.accessibilityRole === "adjustable").length, 3);
+  const [, hour, separator, minute, period] = React.Children.toArray(viewport.props.children.props.children);
+  assert.equal(style(hour).flex, 1);
+  assert.equal(style(minute).flex, 1);
+  assert.equal(style(separator).marginHorizontal, 4);
+  assert.equal(style(period).flex, 0.8);
+});
+
+const scroll = (index) => ({ nativeEvent: { contentOffset: { y: index * 60 } } });
+
+test("hour, minute and period wheels ignore programmatic scrolls and repeated native events", () => {
+  const { tree, haptics, stateUpdates } = renderPicker({ mode: "time", is24Hour: false });
+  const lists = findAll(tree, (node) => node.props.accessibilityRole === "adjustable");
+  for (const [wheel, index] of lists.map((node, column) => [node.props, column === 0 ? 0 : 1])) {
+    const count = haptics.length;
+    const updates = stateUpdates.length;
+    const event = scroll(index);
+    wheel.onScroll(event);
+    wheel.onMomentumScrollBegin(event);
+    wheel.onMomentumScrollEnd(event);
+    assert.equal(haptics.length, count);
+    assert.equal(stateUpdates.length, updates);
+
+    wheel.onScrollBeginDrag(event);
+    wheel.onScroll(event);
+    wheel.onScrollEndDrag(event);
+    wheel.onMomentumScrollBegin(event);
+    wheel.onScroll(event);
+    wheel.onMomentumScrollEnd(event);
+    wheel.onScroll(event);
+    assert.equal(haptics.length, count + 1);
+    assert.equal(stateUpdates.length, updates + 1);
+  }
+});
+
+test("a disabled haptics prop suppresses feedback during user interaction", () => {
+  const { tree, haptics } = renderPicker({ mode: "time", haptics: false });
+  const [hour] = findAll(tree, (node) => node.props.accessibilityRole === "adjustable");
+  hour.props.onScrollBeginDrag(scroll(0));
+  hour.props.onScroll(scroll(1));
+  assert.deepEqual(haptics, []);
+});
+
+test("a reset suppresses programmatic momentum and a later gesture can return to a prior value", () => {
+  const { createWheelInteraction } = require("../dist/wheel-interaction");
+  const wheel = createWheelInteraction();
+  wheel.beginDrag(0);
+  assert.equal(wheel.accept(1), true);
+  wheel.endDrag();
+  wheel.beginMomentum();
+  assert.equal(wheel.accept(2), true);
+  assert.equal(wheel.accept(1), true);
+  wheel.reset();
+  wheel.beginMomentum();
+  assert.equal(wheel.accept(2), false);
+  wheel.beginDrag(2);
+  assert.equal(wheel.accept(1), true);
+});

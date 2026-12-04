@@ -1,18 +1,15 @@
 // App.tsx
 import React, { useState } from "react";
 import { registerRootComponent } from "expo";
-import { Button, View, Text, ScrollView, StyleSheet } from "react-native";
+import { Button, View, Text, ScrollView, StyleSheet, Modal, Pressable } from "react-native";
 
-// If you're still using the package name:
+import PickerGallery from "./PickerGallery";
 import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
-// Or local file: import ModernDatePicker from "./ModernDatePicker";
 
 function App() {
-  const [dateOpen, setDateOpen] = useState(false);
-  const [timeOpen, setTimeOpen] = useState(false);
-  const [datetimeOpen, setDatetimeOpen] = useState(false);
-  const [agePickerOpen, setAgePickerOpen] = useState(false);
-  const [businessHoursOpen, setBusinessHoursOpen] = useState(false);
+  const [showGallery, setShowGallery] = useState(false);
+  // State for modal-based pickers
+  const [activePicker, setActivePicker] = useState(null); // 'date', 'time', 'datetime', 'age', 'business', or null
 
   const [dateValue, setDateValue] = useState(null);
   const [timeValue, setTimeValue] = useState(null);
@@ -20,7 +17,9 @@ function App() {
   const [ageValue, setAgeValue] = useState(null);
   const [businessHoursValue, setBusinessHoursValue] = useState(null);
 
-  const animationSpeed = 220;
+  // State for inline picker
+  const [showInlinePicker, setShowInlinePicker] = useState(true);
+  const [inlineValue, setInlineValue] = useState(new Date());
 
   const formatDateTime = (date) => {
     if (!date) return "None";
@@ -32,168 +31,272 @@ function App() {
     return date.toLocaleTimeString();
   };
 
+  if (showGallery) {
+    return <View style={{ flex: 1 }}><Button title="Back to demo" onPress={() => setShowGallery(false)} /><PickerGallery /></View>;
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.section}>
         <Text style={styles.title}>Modern Date Picker Demo</Text>
+        <Button title="Open picker gallery" onPress={() => setShowGallery(true)} />
         <Text style={styles.subtitle}>
-          Test different picker modes with haptic feedback
+          Standalone picker - use inline or in your own modal
         </Text>
       </View>
 
-      {/* Date Only Picker */}
+      {/* Inline Picker Example */}
       <View style={styles.pickerSection}>
-        <Text style={styles.sectionTitle}>Date Only</Text>
+        <Text style={styles.sectionTitle}>Inline Date Picker</Text>
+        <Text style={styles.value}>
+          Selected: {inlineValue ? inlineValue.toDateString() : "None"}
+        </Text>
+        <Button
+          title={showInlinePicker ? "Hide Inline Picker" : "Show Inline Picker"}
+          onPress={() => setShowInlinePicker(!showInlinePicker)}
+        />
+        {showInlinePicker && (
+          <View style={styles.pickerContainer}>
+            <ModernDatePicker
+              mode="date"
+              value={inlineValue}
+              onChange={setInlineValue}
+              maxDate={new Date()}
+              theme={{
+                preset: "light",
+                palette: {
+                  primary: "#ffffff",
+                  secondary: "#000000",
+                  accent: "#2563eb",
+                },
+              }}
+            />
+          </View>
+        )}
+      </View>
+
+      {/* Modal-based Pickers */}
+      <View style={styles.pickerSection}>
+        <Text style={styles.sectionTitle}>Date Only (in Modal)</Text>
         <Text style={styles.value}>
           Selected: {dateValue ? dateValue.toDateString() : "None"}
         </Text>
-        <Button title="Open Date Picker" onPress={() => setDateOpen(true)} />
+        <Button title="Pick Date" onPress={() => setActivePicker("date")} />
       </View>
 
-      {/* Time Only Picker */}
       <View style={styles.pickerSection}>
-        <Text style={styles.sectionTitle}>Time Only</Text>
+        <Text style={styles.sectionTitle}>Time Only (in Modal)</Text>
         <Text style={styles.value}>Selected: {formatTime(timeValue)}</Text>
-        <Button title="Open Time Picker" onPress={() => setTimeOpen(true)} />
+        <Button title="Pick Time" onPress={() => setActivePicker("time")} />
       </View>
 
-      {/* DateTime Picker */}
       <View style={styles.pickerSection}>
-        <Text style={styles.sectionTitle}>Date & Time</Text>
+        <Text style={styles.sectionTitle}>Date & Time (in Modal)</Text>
         <Text style={styles.value}>
           Selected: {formatDateTime(datetimeValue)}
         </Text>
         <Button
-          title="Open DateTime Picker"
-          onPress={() => setDatetimeOpen(true)}
+          title="Pick DateTime"
+          onPress={() => setActivePicker("datetime")}
         />
       </View>
 
-      {/* Age Picker (18-65 years old) */}
       <View style={styles.pickerSection}>
         <Text style={styles.sectionTitle}>Age Restricted (18-65)</Text>
         <Text style={styles.value}>
           Selected: {ageValue ? ageValue.toDateString() : "None"}
         </Text>
-        <Button
-          title="Open Age Picker"
-          onPress={() => setAgePickerOpen(true)}
-        />
+        <Button title="Pick Birth Date" onPress={() => setActivePicker("age")} />
       </View>
 
-      {/* Business Hours Picker (9 AM - 5 PM) */}
       <View style={styles.pickerSection}>
         <Text style={styles.sectionTitle}>Business Hours (9 AM - 5 PM)</Text>
         <Text style={styles.value}>
           Selected: {formatTime(businessHoursValue)}
         </Text>
         <Button
-          title="Open Business Hours"
-          onPress={() => setBusinessHoursOpen(true)}
+          title="Pick Business Hours"
+          onPress={() => setActivePicker("business")}
         />
       </View>
 
-      {/* Date Picker */}
-      <ModernDatePicker
-        mode="date"
-        open={dateOpen}
-        onClose={() => setDateOpen(false)}
-        value={dateValue}
-        onChange={setDateValue}
-        maxDate={new Date(Date.now())}
-        animationSpeed={animationSpeed}
-        theme={{
-          preset: "light",
-          palette: {
-            primary: "#ffffff",
-            secondary: "#ff0000ff",
-            accent: "#2563eb",
-          },
-        }}
-      />
+      {/* Modal for Date Picker */}
+      <Modal
+        visible={activePicker === "date"}
+        transparent
+        animationType="slide"
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setActivePicker(null)}
+          />
+          <View style={styles.modalContent} pointerEvents="box-none">
+            <ModernDatePicker
+              mode="date"
+              value={dateValue}
+              onChange={setDateValue}
+              onSelect={(date) => {
+                setDateValue(date);
+                setActivePicker(null); // Close modal on selection
+              }}
+              maxDate={new Date()}
+              theme={{
+                preset: "light",
+                palette: {
+                  primary: "#ffffff",
+                  secondary: "#ff0000ff",
+                  accent: "#2563eb",
+                },
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
 
-      {/* Time Picker */}
-      <ModernDatePicker
-        mode="time"
-        open={timeOpen}
-        onClose={() => setTimeOpen(false)}
-        value={timeValue}
-        onChange={setTimeValue}
-        is24Hour={true}
-        minuteInterval={1}
-        animationSpeed={animationSpeed}
-        theme={{
-          preset: "light",
-          palette: {
-            primary: "#3cff01ff",
-            secondary: "#ff0000ff",
-            accent: "#073828ff",
-          },
-          options: { autoContrast: false },
-        }}
-      />
+      {/* Modal for Time Picker */}
+      <Modal
+        visible={activePicker === "time"}
+        transparent
+        animationType="slide"
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setActivePicker(null)}
+          />
+          <View style={styles.modalContent} pointerEvents="box-none">
+            <ModernDatePicker
+              mode="time"
+              value={timeValue}
+              onChange={setTimeValue}
+              onSelect={(time) => {
+                setTimeValue(time);
+                setActivePicker(null);
+              }}
+              is24Hour={true}
+              minuteInterval={1}
+              theme={{
+                preset: "light",
+                palette: {
+                  primary: "#3cff01ff",
+                  secondary: "#ff0000ff",
+                  accent: "#073828ff",
+                },
+                options: { autoContrast: false },
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
 
-      {/* DateTime Picker */}
-      <ModernDatePicker
-        mode="datetime"
-        open={datetimeOpen}
-        onClose={() => setDatetimeOpen(false)}
-        value={datetimeValue}
-        onChange={setDatetimeValue}
-        is24Hour={false}
-        minuteInterval={15}
-        animationSpeed={animationSpeed}
-        theme={{
-          preset: "dark",
-          palette: {
-            primary: "#1f2937",
-            secondary: "#ffffff",
-            accent: "#f59e0b",
-          },
-        }}
-      />
+      {/* Modal for DateTime Picker */}
+      <Modal
+        visible={activePicker === "datetime"}
+        transparent
+        animationType="slide"
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setActivePicker(null)}
+          />
+          <View style={styles.modalContent} pointerEvents="box-none">
+            <ModernDatePicker
+              mode="datetime"
+              value={datetimeValue}
+              onChange={setDatetimeValue}
+              onSelect={(datetime) => {
+                setDatetimeValue(datetime);
+                setActivePicker(null);
+              }}
+              is24Hour={false}
+              minuteInterval={15}
+              minDate={new Date()} // Test: only allow today and times after current time
+              theme={{
+                preset: "dark",
+                palette: {
+                  primary: "#1f2937",
+                  secondary: "#ffffff",
+                  accent: "#f59e0b",
+                },
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
 
-      {/* Age Picker - 18 to 65 years old */}
-      <ModernDatePicker
-        mode="date"
-        open={agePickerOpen}
-        onClose={() => setAgePickerOpen(false)}
-        value={ageValue}
-        onChange={setAgeValue}
-        minAge={18}
-        maxAge={65}
-        animationSpeed={animationSpeed}
-        theme={{
-          preset: "light",
-          palette: {
-            primary: "#ffffff",
-            secondary: "#000000",
-            accent: "#8b5cf6",
-          },
-        }}
-      />
+      {/* Modal for Age Picker */}
+      <Modal
+        visible={activePicker === "age"}
+        transparent
+        animationType="slide"
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setActivePicker(null)}
+          />
+          <View style={styles.modalContent} pointerEvents="box-none">
+            <ModernDatePicker
+              mode="date"
+              value={ageValue}
+              onChange={setAgeValue}
+              onSelect={(date) => {
+                setAgeValue(date);
+                setActivePicker(null);
+              }}
+              minAge={18}
+              maxAge={65}
+              theme={{
+                preset: "light",
+                palette: {
+                  primary: "#ffffff",
+                  secondary: "#000000",
+                  accent: "#8b5cf6",
+                },
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
 
-      {/* Business Hours Picker - 9 AM to 5 PM */}
-      <ModernDatePicker
-        mode="time"
-        open={businessHoursOpen}
-        onClose={() => setBusinessHoursOpen(false)}
-        value={businessHoursValue}
-        onChange={setBusinessHoursValue}
-        is24Hour={false}
-        minuteInterval={15}
-        minTime={{ hour: 9, minute: 0 }}
-        maxTime={{ hour: 17, minute: 0 }}
-        animationSpeed={animationSpeed}
-        theme={{
-          preset: "light",
-          palette: {
-            primary: "#ffffff",
-            secondary: "#8228acff",
-            accent: "#ef4444",
-          },
-        }}
-      />
+      {/* Modal for Business Hours Picker */}
+      <Modal
+        visible={activePicker === "business"}
+        transparent
+        animationType="slide"
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setActivePicker(null)}
+          />
+          <View style={styles.modalContent} pointerEvents="box-none">
+            <ModernDatePicker
+              mode="time"
+              value={businessHoursValue}
+              onChange={setBusinessHoursValue}
+              onSelect={(time) => {
+                setBusinessHoursValue(time);
+                setActivePicker(null);
+              }}
+              is24Hour={false}
+              minuteInterval={15}
+              minTime={{ hour: 9, minute: 0 }}
+              maxTime={{ hour: 17, minute: 0 }}
+              theme={{
+                preset: "light",
+                palette: {
+                  primary: "#ffffff",
+                  secondary: "#8228acff",
+                  accent: "#ef4444",
+                },
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -247,6 +350,23 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#6b7280",
     marginBottom: 16,
+  },
+  pickerContainer: {
+    marginTop: 20,
+    alignItems: "center",
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+  },
+  modalContent: {
+    backgroundColor: "transparent",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingBottom: 40,
   },
 });
 

@@ -17,19 +17,22 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "dev:types": "tsc -w -p tsconfig.json",
     "prepack": "npm run build",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test": "npm run build && node --test test/*.cjs"
   },
   "peerDependencies": {
     "react": ">=18.0.0",
     "react-native": ">=0.65.0"
   },
   "devDependencies": {
-    "@types/react": "^19.1.13",
-    "@types/react-native": "^0.73.0",
-    "typescript": "^5.9.2"
+    "@types/react": "^19.3.0",
+    "react": "19.3.0",
+    "react-native": "0.88.0",
+    "react-test-renderer": "19.3.0",
+    "typescript": "^7.0.2"
   },
   "homepage": "https://github.com/anasyd/react-native-modern-date-picker#readme",
   "bugs": {
@@ -50,5 +53,6 @@
   "publishConfig": {
     "access": "public"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "react-native": "src/index.tsx"
 }

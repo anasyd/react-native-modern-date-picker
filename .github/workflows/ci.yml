@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package/package-lock.json
+            example/package-lock.json
+      - name: Install package dependencies
+        run: npm ci --prefix package
+      - name: Build package
+        run: npm run build
+      - name: Run package tests
+        run: npm test
+      - name: Run package tests in a DST-observing timezone
+        run: npm test
+        env:
+          TZ: America/New_York
+      - name: Pack and validate release artifact
+        run: |
+          npm pack --pack-destination package --json ./package > "$RUNNER_TEMP/date-picker-pack.json"
+          node scripts/verify-pack.cjs "$RUNNER_TEMP/date-picker-pack.json" --prepare-example
+      - name: Install example dependencies
+        run: npm ci --prefix example
+      - name: Typecheck example
+        run: npm --prefix example run typecheck

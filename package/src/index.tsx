@@ -21,11 +21,7 @@
 
 import React, { useEffect, useMemo, useRef, useState, useContext } from "react";
 import {
-  Animated,
-  Easing,
-  Modal,
   Platform,
-  Pressable,
   StyleProp,
   StyleSheet,
   Text,
@@ -34,8 +30,37 @@ import {
   View,
   ViewStyle,
   FlatList,
+  ScrollView,
+  useWindowDimensions,
+  AccessibilityInfo,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  I18nManager,
   Vibration,
 } from "react-native";
+import {
+  get24Hour,
+  getDisplayHour,
+  getLocalTimeSlots,
+  getTimeSlots,
+  getTimeWheelOptions,
+  getWheelIndex,
+  nearestTimeSlot,
+  TIME_ROW_HEIGHT,
+} from "./time-picker";
+
+import { createWheelInteraction } from "./wheel-interaction";
+import { resolveCalendarLocale } from "./localization";
+
+import {
+  allowsDate,
+  calendarDate,
+  initialCalendarDay,
+  intersectsDateBounds,
+  resolveDateBounds,
+  stripTime,
+  validCalendarDay,
+} from "./dateConstraints";
 
 /*************************
  * THEME TYPES & HELPERS *
@@ -72,7 +97,7 @@ export type ThemePalette = {
 export type CreateThemeInput = {
   preset?: "light" | "dark";
   palette?: ThemePalette;
-  overrides?: Partial<Theme> & { colors?: Partial<SemanticColors> };
+  overrides?: Omit<Partial<Theme>, "colors"> & { colors?: Partial<SemanticColors> };
   options?: { contrastThreshold?: number; autoContrast?: boolean };
 };
 
@@ -90,6 +115,7 @@ function hexToRgb(hex?: string): { r: number; g: number; b: number } | null {
       .map((c) => c + c)
       .join("");
   if (h.length !== 6) return null;
+  if (!/^[0-9a-f]{6}$/i.test(h)) return null;
   const int = parseInt(h, 16);
   return { r: (int >> 16) & 255, g: (int >> 8) & 255, b: int & 255 };
 }
@@ -112,6 +138,7 @@ function contrastRatio(fg: string, bg: string): number {
 }
 
 function ensureReadable(desiredText: string, bg: string, threshold = 4.5) {
+  if (contrastRatio(desiredText, bg) >= threshold) return desiredText;
   const candidates = [desiredText, "#ffffff", "#000000"]; // try intent first
   let best = candidates[0];
   let bestRatio = 0;
@@ -160,8 +187,8 @@ const DARK: SemanticColors = {
   mutedForeground: "#9ca3af",
   border: "#232735",
   divider: "#232735",
-  accent: "#2563eb",
-  onAccent: "#ffffff",
+  accent: "#93c5fd",
+  onAccent: "#0f1115",
   disabledForeground: "#6b7280",
 };
 
@@ -195,21 +222,21 @@ export function createTheme(input: CreateThemeInput = {}): Theme {
   const autoContrast = options.autoContrast ?? true;
 
   // Resolve foreground against the actual surface the calendar uses (surface)
-  const foreground = ensureReadable(secondary, primary, threshold);
+  const foreground = autoContrast ? ensureReadable(secondary, primary, threshold) : secondary;
 
   const resolved: Theme = {
     colorScheme: preset,
     colors: {
       background: primary,
-      surface: primary,
-      header: primary,
+      surface: palette.primary ?? baseScheme.surface,
+      header: palette.primary ?? baseScheme.header,
       foreground,
       mutedForeground: withAlpha(foreground, 0.7),
       border: withAlpha(foreground, 0.15),
       divider: withAlpha(foreground, 0.15),
       accent,
       onAccent: autoContrast
-        ? ensureReadable(foreground, accent, threshold)
+        ? ensureReadable(baseScheme.onAccent, accent, threshold)
         : foreground,
       disabledForeground: withAlpha(foreground, 0.4),
     },
@@ -222,7 +249,7 @@ export function createTheme(input: CreateThemeInput = {}): Theme {
   // Apply overrides (shallow for root, deep for colors)
   const out: Theme = {
     ...resolved,
-    ...(overrides as any),
+    ...overrides,
     colors: { ...resolved.colors, ...(overrides.colors ?? {}) },
   };
 
@@ -231,7 +258,7 @@ export function createTheme(input: CreateThemeInput = {}): Theme {
 
 export function extendTheme(
   base: Theme,
-  overrides: Partial<Theme> & { colors?: Partial<SemanticColors> }
+  overrides: Omit<Partial<Theme>, "colors"> & { colors?: Partial<SemanticColors> }
 ): Theme {
   return {
     ...base,
@@ -260,11 +287,6 @@ export function useTheme(): Theme {
  * DATE UTILITIES     *
  **********************/
 
-function stripTime(d: Date): Date {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
 function addMonths(d: Date, n: number) {
   const x = new Date(d);
   x.setDate(1);
@@ -283,31 +305,19 @@ function isSameDay(a: Date, b: Date) {
     a.getDate() === b.getDate()
   );
 }
-function between(d: Date, min?: Date, max?: Date) {
-  const t = stripTime(d).getTime();
-  const tmin = min ? stripTime(min).getTime() : -Infinity;
-  const tmax = max ? stripTime(max).getTime() : Infinity;
-  return t >= tmin && t <= tmax;
-}
-function clampDate(d: Date, min?: Date, max?: Date) {
-  const t = d.getTime();
-  const tmin = min ? stripTime(min).getTime() : -Infinity;
-  const tmax = max ? stripTime(max).getTime() : Infinity;
-  return new Date(Math.min(Math.max(t, tmin), tmax));
-}
 function getMonthMatrix(year: number, month: number, firstDayOfWeek: number) {
-  const firstOfMonth = new Date(year, month, 1);
+  const firstOfMonth = calendarDate(year, month, 1);
   const startDay = (firstOfMonth.getDay() - firstDayOfWeek + 7) % 7;
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInMonth = calendarDate(year, month + 1, 0).getDate();
   const cells: { date: Date; inMonth: boolean }[] = [];
   for (let i = 0; i < startDay; i++) {
     cells.push({
-      date: new Date(year, month, i - startDay + 1),
+      date: calendarDate(year, month, i - startDay + 1),
       inMonth: false,
     });
   }
   for (let d = 1; d <= daysInMonth; d++)
-    cells.push({ date: new Date(year, month, d), inMonth: true });
+    cells.push({ date: calendarDate(year, month, d), inMonth: true });
   while (cells.length % 7 !== 0) {
     const last = cells[cells.length - 1].date;
     const nd = new Date(last);
@@ -324,11 +334,10 @@ function getMonthMatrix(year: number, month: number, firstDayOfWeek: number) {
  **********************/
 
 export type ModernDatePickerProps = {
-  open: boolean;
-  onClose: () => void;
   value?: Date | null;
   defaultValue?: Date;
   onChange?: (date: Date) => void;
+  onSelect?: (date: Date) => void; // Callback when date/time is selected (can be used to close modal, etc.)
   // Range selection
   range?: boolean;
   rangeValue?: { start: Date | null; end: Date | null };
@@ -351,12 +360,10 @@ export type ModernDatePickerProps = {
   theme?: Theme | CreateThemeInput;
   locale?: string;
   firstDayOfWeek?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  weekStartsOn?: ModernDatePickerProps["firstDayOfWeek"];
+  showOutsideDays?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
-  animationSpeed?: number;
-  renderBackdrop?: (opacity: Animated.Value) => React.ReactNode;
-  showDefaultBackdrop?: boolean;
-  backdropColor?: string;
 };
 
 /**********************
@@ -365,12 +372,112 @@ export type ModernDatePickerProps = {
 
 const DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 
+function TimeWheel({
+  options,
+  selected,
+  labelFor,
+  theme,
+  onSelect,
+  style,
+  label,
+  rowHeight,
+  reduceMotion,
+}: {
+  label: string;
+  rowHeight: number;
+  reduceMotion: boolean;
+  options: number[];
+  selected: number;
+  labelFor: (option: number) => string;
+  theme: Theme;
+  onSelect: (option: number) => void;
+  style: StyleProp<ViewStyle>;
+}) {
+  const selectedIndex = options.indexOf(selected);
+  const selectedOffset = Math.max(0, selectedIndex) * rowHeight;
+  const initialOffset = useRef({ x: 0, y: selectedOffset });
+  const lastOffset = useRef(selectedOffset);
+  const lastIndex = useRef(selectedIndex);
+  const interaction = useRef(createWheelInteraction()).current;
+  const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    if (lastIndex.current !== selectedIndex || lastOffset.current !== selectedOffset) {
+      interaction.reset();
+      lastOffset.current = selectedOffset;
+      lastIndex.current = selectedIndex;
+      scrollRef.current?.scrollTo({ y: selectedOffset, animated: false });
+    }
+  }, [interaction, selectedOffset, selectedIndex]);
+
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = getWheelIndex(event.nativeEvent.contentOffset.y / rowHeight * TIME_ROW_HEIGHT, options.length);
+    if (index >= 0 && interaction.accept(index)) {
+      lastIndex.current = index;
+      lastOffset.current = index * rowHeight;
+      onSelect(options[index]);
+    }
+  };
+
+  return (
+    <ScrollView
+      ref={scrollRef}
+      style={style}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: labelFor(selected) }}
+      accessibilityState={{ disabled: options.length < 2 }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={({ nativeEvent }) => {
+        const step = nativeEvent.actionName === "increment" ? 1 : nativeEvent.actionName === "decrement" ? -1 : 0;
+        const next = selectedIndex + step;
+        if (options[next] !== undefined) onSelect(options[next]);
+      }}
+      contentContainerStyle={{ paddingVertical: rowHeight * 2 }}
+      contentOffset={initialOffset.current}
+      contentInsetAdjustmentBehavior="never"
+      showsVerticalScrollIndicator={false}
+      snapToInterval={rowHeight}
+      snapToAlignment="start"
+      decelerationRate={reduceMotion ? 0 : "fast"}
+      scrollEventThrottle={16}
+      onScrollBeginDrag={() => interaction.beginDrag(selectedIndex)}
+      onScrollEndDrag={(event) => {
+        handleScroll(event);
+        interaction.endDrag();
+      }}
+      onMomentumScrollBegin={() => interaction.beginMomentum()}
+      onMomentumScrollEnd={(event) => {
+        handleScroll(event);
+        interaction.reset();
+      }}
+      onScroll={handleScroll}
+      nestedScrollEnabled
+    >
+      {options.map((option) => (
+        <View key={option} style={[styles.timeItem, { height: rowHeight }]}>
+          <Text
+            style={{
+              color: option === selected ? theme.colors.foreground : theme.colors.mutedForeground,
+              fontSize: option === selected ? 32 : 20,
+              fontWeight: option === selected ? "700" : "400",
+              opacity: option === selected ? 1 : 0.4,
+            }}
+          >
+            {labelFor(option)}
+          </Text>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
 const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
-  open,
-  onClose,
   value,
   defaultValue,
   onChange,
+  onSelect,
   range,
   rangeValue,
   onRangeChange,
@@ -385,14 +492,12 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   minuteInterval = 1,
   haptics = true,
   theme,
-  locale = Platform.OS === "ios" ? undefined : "en-US",
-  firstDayOfWeek = 0,
+  locale,
+  firstDayOfWeek,
+  weekStartsOn,
+  showOutsideDays = true,
   testID,
   style,
-  animationSpeed = 220,
-  renderBackdrop,
-  showDefaultBackdrop = true,
-  backdropColor = "#000",
 }) => {
   // Resolve THEME: prefer context, then create from prop, else default
   const ctx = useTheme();
@@ -413,82 +518,70 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     return extendTheme(ctx, created);
   }, [theme, ctx]);
 
-  const today = useMemo(() => stripTime(new Date()), []);
+  const now = new Date();
+  const today = stripTime(now);
+  const bounds = resolveDateBounds(today, minDate, maxDate, minAge, maxAge);
+  const [uncontrolledValue, setUncontrolledValue] = useState<Date | null>(() => defaultValue ?? null);
+  const [uncontrolledRange, setUncontrolledRange] =
+    useState<NonNullable<ModernDatePickerProps["rangeValue"]>>({ start: null, end: null });
+  const rangeSelection = rangeValue ?? uncontrolledRange;
+  const startDate = validCalendarDay(rangeSelection.start);
+  const endDate = validCalendarDay(rangeSelection.end);
+  const committedValue = value === undefined ? uncontrolledValue : value;
+  const committedDay = initialCalendarDay(today, bounds, committedValue);
+  const committed = new Date(committedDay);
+  const [initialClock] = useState(() => new Date());
+  const clock = committedValue && validCalendarDay(committedValue) ? committedValue : initialClock;
+  if (mode !== "date") committed.setHours(clock.getHours(), clock.getMinutes());
 
-  const effectiveMax = useMemo(() => {
-    // minAge = minimum age required (e.g., 18 means must be at least 18 years old)
-    // This translates to: birth date must be at most 18 years ago (maxDate for picker)
-    const ageBasedMax =
-      minAge != null
-        ? stripTime(addYears(new Date(), -minAge))
-        : undefined;
-    if (maxDate && ageBasedMax)
-      return new Date(Math.min(stripTime(maxDate).getTime(), ageBasedMax.getTime()));
-    return maxDate || ageBasedMax
-      ? stripTime((maxDate || ageBasedMax) as Date)
-      : undefined;
-  }, [maxDate, minAge]);
-
-  const effectiveMin = useMemo(() => {
-    // maxAge = maximum age allowed (e.g., 65 means person can't be older than 65)
-    // This translates to: birth date must be at least 65 years ago (minDate for picker)
-    const ageBasedMin =
-      maxAge != null ? stripTime(addYears(new Date(), -maxAge)) : undefined;
-    if (minDate && ageBasedMin)
-      return new Date(Math.max(stripTime(minDate).getTime(), ageBasedMin.getTime()));
-    return minDate || ageBasedMin
-      ? stripTime((minDate || ageBasedMin) as Date)
-      : undefined;
-  }, [minDate, maxAge]);
-
-  const initialSelected = useMemo(() => {
-    const base = value ?? defaultValue ?? (effectiveMax ? effectiveMax : today);
-    return clampDate(stripTime(base), effectiveMin, effectiveMax);
-  }, [value, defaultValue, effectiveMax, effectiveMin, today]);
-
-  const [selected, setSelected] = useState<Date>(initialSelected);
-  useEffect(() => setSelected(initialSelected), [open]);
-
-  const [startDate, setStartDate] = useState<Date | null>(rangeValue?.start ?? null);
-  const [endDate, setEndDate] = useState<Date | null>(rangeValue?.end ?? null);
-
-  const [cursor, setCursor] = useState<Date>(
-    new Date(initialSelected.getFullYear(), initialSelected.getMonth(), 1)
-  );
-  useEffect(() => {
-    if (open)
-      setCursor(
-        new Date(initialSelected.getFullYear(), initialSelected.getMonth(), 1)
-      );
-  }, [open]);
-
+  const pickerMode = range ? "date" : mode;
   type ViewMode = "days" | "months" | "years" | "time";
-  const [viewMode, setViewMode] = useState<ViewMode>(
-    mode === "time" ? "time" : "days"
-  );
+  const initialView: ViewMode = pickerMode === "time" ? "time" : "days";
+  const [viewMode, setViewMode] = useState<ViewMode>(initialView);
+  const [draft, setDraft] = useState<Date | null>(null);
+  const committedTime = committed.getTime();
+  const [session, setSession] = useState({ pickerMode, committedTime, range });
+  const viewChanged = session.pickerMode !== pickerMode || session.range !== range;
+  if (viewChanged || session.committedTime !== committedTime) {
+    setSession({ pickerMode, committedTime, range });
+    setDraft(null);
+    if (viewChanged) setViewMode(initialView);
+  }
+  const selected = draft ?? committed;
+  const anchor = (range && (startDate ?? endDate)) || committedDay;
+  const anchorTime = anchor.getTime();
+  const [cursor, setCursor] = useState(() => calendarDate(anchor.getFullYear(), anchor.getMonth(), 1));
+  useEffect(() => {
+    const day = new Date(anchorTime);
+    setCursor(calendarDate(day.getFullYear(), day.getMonth(), 1));
+  }, [anchorTime, pickerMode]);
 
-  // Time state
-  const [selectedHour, setSelectedHour] = useState<number>(
-    initialSelected.getHours()
-  );
-  const [selectedMinute, setSelectedMinute] = useState<number>(
-    initialSelected.getMinutes()
-  );
-
-  // Track last haptic values to prevent spam
-  const lastHapticHourRef = useRef<number>(initialSelected.getHours());
-  const lastHapticMinuteRef = useRef<number>(initialSelected.getMinutes());
-
-  const translateY = useRef(new Animated.Value(300)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const [mounted, setMounted] = useState<boolean>(open);
-
-  // Refs for scroll components - moved to top level to avoid hooks rule violation
+  const selectedDay = stripTime(selected).getTime();
+  const startsToday = validCalendarDay(minDate)?.getTime() === today.getTime() && selectedDay === today.getTime();
+  const earliestMinute = startsToday ? now.getHours() * 60 + now.getMinutes() : 0;
+  const timeSlots = useMemo(() => {
+    const day = new Date(selectedDay);
+    if (pickerMode === "date" || !allowsDate(day, bounds)) return [];
+    return getLocalTimeSlots(getTimeSlots(minuteInterval, minTime, maxTime), day)
+      .filter((slot) => slot >= earliestMinute);
+  }, [pickerMode, selectedDay, bounds.min?.getTime(), bounds.max?.getTime(), minuteInterval, minTime, maxTime, earliestMinute]);
+  const selectedTime = nearestTimeSlot(timeSlots, selected.getHours() * 60 + selected.getMinutes());
+  const selectedHour = selectedTime === null ? selected.getHours() : Math.floor(selectedTime / 60);
+  const selectedMinute = selectedTime === null ? selected.getMinutes() : selectedTime % 60;
   const yearListRef = useRef<FlatList>(null);
-  const hourScrollRef = useRef<FlatList>(null);
-  const minuteScrollRef = useRef<FlatList>(null);
-  const ampmScrollRef = useRef<FlatList>(null);
+  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active) setReduceMotion(enabled);
+    }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => {
+      active = false;
+      subscription?.remove();
+    };
+  }, []);
 
   // Improved haptic feedback utility
   const triggerHaptic = (intensity: "light" | "medium" | "heavy" = "light") => {
@@ -504,7 +597,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             : intensity === "medium"
             ? ExpoHaptics.ImpactFeedbackStyle.Medium
             : ExpoHaptics.ImpactFeedbackStyle.Heavy;
-        ExpoHaptics.impactAsync(impactStyle);
+        void ExpoHaptics.impactAsync(impactStyle).catch(() => {});
         return;
       } catch {
         // Expo Haptics not available, try other methods
@@ -553,160 +646,93 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     }
   };
 
+
+  const cursorYear = cursor.getFullYear();
   useEffect(() => {
-    if (open) {
-      if (!mounted) setMounted(true);
-      Animated.parallel([
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: animationSpeed,
-          useNativeDriver: true,
-          easing: Easing.out(Easing.exp),
-        }),
-        Animated.timing(translateY, {
-          toValue: 0,
-          duration: animationSpeed,
-          easing: Easing.out(Easing.exp),
-          useNativeDriver: true,
-        }),
-        Animated.timing(backdropOpacity, {
-          toValue: 1,
-          duration: animationSpeed,
-          useNativeDriver: true,
-          easing: Easing.out(Easing.exp),
-        }),
-      ]).start();
-    } else if (mounted) {
-      Animated.parallel([
-        Animated.timing(opacity, {
-          toValue: 0,
-          duration: Math.max(120, animationSpeed * 0.8),
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateY, {
-          toValue: 300,
-          duration: animationSpeed,
-          useNativeDriver: true,
-          easing: Easing.in(Easing.exp),
-        }),
-        Animated.timing(backdropOpacity, {
-          toValue: 0,
-          duration: Math.max(120, animationSpeed * 0.8),
-          useNativeDriver: true,
-        }),
-      ]).start(() => setMounted(false));
-    }
-  }, [open, animationSpeed]);
+    if (viewMode !== "years") return;
+    const timer = setTimeout(() => {
+      yearListRef.current?.scrollToIndex({ index: 60, animated: false, viewPosition: 0.5 });
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [viewMode, cursorYear]);
 
-  // Auto-scroll to selected year when in year view
-  useEffect(() => {
-    if (viewMode === "years" && yearListRef.current && selected) {
-      const currentYear = selected.getFullYear();
-      // Generate same year range as renderYears
-      const years: number[] = [];
-      for (let y = currentYear - 60; y <= currentYear + 60; y++) years.push(y);
+  const { weekStart, direction } = useMemo(
+    () => resolveCalendarLocale(locale, firstDayOfWeek ?? weekStartsOn, I18nManager?.isRTL ?? false),
+    [locale, firstDayOfWeek, weekStartsOn, I18nManager?.isRTL]
+  );
+  const rtl = direction === "rtl";
+  const calendarDirection = useMemo<ViewStyle>(() => ({ direction }), [direction]);
 
-      const selectedYearIndex = years.findIndex((y) => y === currentYear);
-      if (selectedYearIndex >= 0) {
-        setTimeout(() => {
-          yearListRef.current?.scrollToIndex({
-            index: selectedYearIndex,
-            animated: false,
-            viewPosition: 0.5,
-          });
-        }, 50);
-      }
-    }
-  }, [viewMode, selected]);
+  const { monthNames, orderedWeekdays, number, paddedNumber, dayPeriods, timeLabel } =
+    useMemo(() => {
+      const dateOptions = { calendar: "gregory", timeZone: "UTC" } as const;
+      const month = new Intl.DateTimeFormat(locale || undefined, { ...dateOptions, month: "long" });
+      const weekday = new Intl.DateTimeFormat(locale || undefined, { ...dateOptions, weekday: "short" });
+      const number = new Intl.NumberFormat(locale || undefined, { useGrouping: false });
+      const paddedNumber = new Intl.NumberFormat(locale || undefined, {
+        useGrouping: false,
+        minimumIntegerDigits: 2,
+      });
+      const timeOptions = { timeZone: "UTC", hour: "2-digit", minute: "2-digit" } as const;
+      const displayTimeOptions = { ...timeOptions, hourCycle: is24Hour ? "h23" : "h12" };
+      const time = new Intl.DateTimeFormat(locale || undefined, displayTimeOptions);
+      const period = new Intl.DateTimeFormat(locale || undefined, { ...timeOptions, hour12: true });
+      const timeAt = (hour: number, minute = 0) => new Date(Date.UTC(2020, 0, 1, hour, minute));
 
-  const monthNames = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(locale || undefined, { month: "long" });
-    return Array.from({ length: 12 }, (_, m) =>
-      fmt.format(new Date(2020, m, 1))
-    );
-  }, [locale]);
-
-  const weekdayShort = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(locale || undefined, {
-      weekday: "short",
-    });
-    return DAYS.map((d) => fmt.format(new Date(2020, 10, d + 1)));
-  }, [locale]);
-
-  const orderedWeekdays = useMemo(() => {
-    const arr = weekdayShort.slice();
-    for (let i = 0; i < firstDayOfWeek; i++) arr.push(arr.shift()!);
-    return arr;
-  }, [weekdayShort, firstDayOfWeek]);
+      return {
+        monthNames: Array.from({ length: 12 }, (_, m) => month.format(new Date(Date.UTC(2020, m, 1)))),
+        orderedWeekdays: DAYS.map((d) => weekday.format(new Date(Date.UTC(2020, 10, 1 + (d + weekStart) % 7)))),
+        number,
+        paddedNumber,
+        dayPeriods: [0, 12].map((hour, index) =>
+          period.formatToParts?.(timeAt(hour)).find((part) => part.type === "dayPeriod")?.value ??
+          (index === 0 ? "AM" : "PM")
+        ),
+        timeLabel: (hour: number, minute: number) => time.format(timeAt(hour, minute)),
+      };
+    }, [locale, weekStart, is24Hour]);
 
   const matrix = useMemo(
-    () =>
-      getMonthMatrix(cursor.getFullYear(), cursor.getMonth(), firstDayOfWeek),
-    [cursor, firstDayOfWeek]
+    () => getMonthMatrix(cursor.getFullYear(), cursor.getMonth(), weekStart),
+    [cursor, weekStart]
   );
 
-  const handleSelect = (d: Date) => {
-    if (!between(d, effectiveMin, effectiveMax)) return;
+  const commitValue = (date: Date) => {
+    if (value === undefined) setUncontrolledValue(new Date(date));
+    onChange?.(date);
+    onSelect?.(date);
+  };
 
+  const commitRange = (next: NonNullable<ModernDatePickerProps["rangeValue"]>) => {
+    if (rangeValue === undefined) {
+      setUncontrolledRange({
+        start: next.start && new Date(next.start),
+        end: next.end && new Date(next.end),
+      });
+    }
+    onRangeChange?.(next);
+  };
+
+  const handleSelect = (date: Date) => {
+    if (!allowsDate(date, bounds)) return;
     if (range) {
-      if (!startDate || (startDate && endDate)) {
-        setStartDate(d);
-        setEndDate(null);
-        onRangeChange?.({ start: d, end: null });
-      } else if (startDate && !endDate) {
-        if (d > startDate) {
-          setEndDate(d);
-          onRangeChange?.({ start: startDate, end: d });
-          onClose();
-        } else {
-          setStartDate(d);
-          onRangeChange?.({ start: d, end: null });
-        }
-      }
-    } else {
-      let finalDate = new Date(d);
-
-      // If we're in datetime mode or time mode, preserve/apply time
-      if (mode === "datetime" || mode === "time") {
-        finalDate.setHours(selectedHour);
-        finalDate.setMinutes(selectedMinute);
-      }
-
-      setSelected(finalDate);
-
-      // For date mode, close immediately. For datetime, go to time picker first
-      if (mode === "date") {
-        onChange?.(finalDate);
-        onClose();
-      } else if (mode === "datetime" && viewMode === "days") {
-        setViewMode("time");
+      if (startDate && !endDate && allowsDate(startDate, bounds) && date >= startDate) {
+        commitRange({ start: startDate, end: date });
+        onSelect?.(date);
       } else {
-        onChange?.(finalDate);
-        onClose();
+        commitRange({ start: date, end: null });
       }
+    } else if (pickerMode === "date") {
+      commitValue(date);
+    } else {
+      const next = new Date(date);
+      next.setHours(selectedHour, selectedMinute, 0, 0);
+      setDraft(next);
+      setViewMode("time");
     }
   };
 
-  const handleTimeChange = (hour: number, minute: number) => {
-    setSelectedHour(hour);
-    setSelectedMinute(minute);
-
-    let finalDate = new Date(selected);
-    finalDate.setHours(hour);
-    finalDate.setMinutes(minute);
-
-    setSelected(finalDate);
-    onChange?.(finalDate);
-
-    // Don't auto-close on individual time changes
-    // Only close when user explicitly taps "Done" or outside
-  };
-
-  const handleClearRange = () => {
-    setStartDate(null);
-    setEndDate(null);
-    onRangeChange?.({ start: null, end: null });
-  };
+  const handleClearRange = () => commitRange({ start: null, end: null });
   const goPrev = () =>
     setCursor(
       viewMode === "days"
@@ -737,7 +763,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             },
           ]}
         >
-          <View style={styles.timeHeader}>
+          <View style={[styles.timeHeader, calendarDirection]}>
             {mode === "datetime" && (
               <TouchableOpacity
                 onPress={() => setViewMode("days")}
@@ -746,7 +772,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 style={styles.backButton}
               >
                 <Text style={[styles.chev, { color: THEME.colors.foreground }]}>
-                  ‹
+                  {rtl ? "›" : "‹"}
                 </Text>
               </TouchableOpacity>
             )}
@@ -766,13 +792,14 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             {(mode === "datetime" || mode === "time") && (
               <TouchableOpacity
                 onPress={() => {
+                  if (selectedTime === null) return;
                   const finalDate = new Date(selected);
-                  finalDate.setHours(selectedHour);
-                  finalDate.setMinutes(selectedMinute);
-                  onChange?.(finalDate);
-                  onClose();
+                  finalDate.setHours(selectedHour, selectedMinute, 0, 0);
+                  commitValue(finalDate);
                 }}
                 accessibilityRole="button"
+                disabled={selectedTime === null}
+                accessibilityState={{ disabled: selectedTime === null }}
                 accessibilityLabel="Done"
                 style={styles.doneButton}
               >
@@ -814,17 +841,17 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
               },
             ]}
           >
-            {year}
+            {number.format(year)}
           </Text>
         </TouchableOpacity>
-        <View style={styles.headerRow}>
+        <View style={[styles.headerRow, calendarDirection]}>
           <TouchableOpacity
             onPress={goPrev}
             accessibilityRole="button"
             accessibilityLabel="Previous"
           >
             <Text style={[styles.chev, { color: THEME.colors.foreground }]}>
-              ‹
+              {rtl ? "›" : "‹"}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -851,7 +878,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             accessibilityLabel="Next"
           >
             <Text style={[styles.chev, { color: THEME.colors.foreground }]}>
-              ›
+              {rtl ? "‹" : "›"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -877,9 +904,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             <Text
               style={[styles.timeToggleText, { color: THEME.colors.accent }]}
             >
-              {String(selectedHour).padStart(2, "0")}:
-              {String(selectedMinute).padStart(2, "0")}
-              {!is24Hour && (selectedHour >= 12 ? " PM" : " AM")}
+              {timeLabel(selectedHour, selectedMinute)}
             </Text>
           </TouchableOpacity>
         )}
@@ -887,10 +912,14 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     );
   };
 
+  const dayFormatter = useMemo(() => {
+    const options = { calendar: "gregory", weekday: "long", year: "numeric", month: "long", day: "numeric" } as const;
+    return new Intl.DateTimeFormat(locale || undefined, options);
+  }, [locale]);
   const renderDays = () => {
     const isDateInRange = (date: Date) => {
       if (!startDate || !endDate) return false;
-      const time = date.getTime();
+      const time = stripTime(date).getTime();
       return time > startDate.getTime() && time < endDate.getTime();
     };
 
@@ -901,7 +930,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           paddingBottom: THEME.space.md,
         }}
       >
-        <View style={styles.weekRow}>
+        <View style={[styles.weekRow, calendarDirection]}>
           {orderedWeekdays.map((w: string, i: number) => (
             <Text
               key={i}
@@ -912,11 +941,15 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           ))}
         </View>
         {matrix.map((row, r) => (
-          <View key={r} style={styles.weekRow}>
+          <View key={r} style={[styles.weekRow, calendarDirection]}>
             {row.map((cell, c) => {
+              if (!cell.inMonth && !showOutsideDays) {
+                return <View key={c} style={styles.dayCell} />;
+              }
+
               const disabled =
-                !between(cell.date, effectiveMin, effectiveMax) || !cell.inMonth;
-              const isCurrent = !range && isSameDay(cell.date, selected as Date);
+                !allowsDate(cell.date, bounds) || !cell.inMonth;
+              const isCurrent = !disabled && !range && value !== null && isSameDay(cell.date, selected);
               const isToday = isSameDay(cell.date, today);
               const isStartDate = range && startDate && isSameDay(cell.date, startDate);
               const isEndDate = range && endDate && isSameDay(cell.date, endDate);
@@ -943,13 +976,15 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                   key={c}
                   style={[styles.dayCell, { paddingVertical: 3 }]}
                   disabled={disabled}
-                  onPress={() => handleSelect(stripTime(cell.date))}
+                  onPress={disabled ? undefined : () => handleSelect(stripTime(cell.date))}
                   accessibilityRole="button"
-                  accessibilityLabel={`Select ${cell.date.toDateString()}`}
+                  accessibilityLabel={dayFormatter.format(cell.date)}
+                  accessibilityState={{ disabled, selected: Boolean(isCurrent || isStartDate || isEndDate || inRange) }}
+                  accessibilityHint={[isToday && "Today", isStartDate && "Range start", isEndDate && "Range end"].filter(Boolean).join(", ") || undefined}
                 >
                   <View style={[styles.dayPill, dayStyles]}>
                     <Text style={[styles.dayText, txtStyles]}>
-                      {cell.date.getDate()}
+                      {number.format(cell.date.getDate())}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -973,18 +1008,14 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           paddingBottom: THEME.space.md,
         }}
       >
-        <View style={styles.monthGrid}>
+        <View style={[styles.monthGrid, calendarDirection]}>
           {months.map((m) => {
-            const base = new Date(cursor.getFullYear(), m.idx, 1);
-            const daysInMonth = new Date(
-              base.getFullYear(),
-              base.getMonth() + 1,
-              0
-            ).getDate();
-            const selectable = Array.from(
-              { length: daysInMonth },
-              (_, i) => new Date(base.getFullYear(), base.getMonth(), i + 1)
-            ).some((d) => between(d, effectiveMin, effectiveMax));
+            const year = cursor.getFullYear();
+            const selectable = intersectsDateBounds(
+              calendarDate(year, m.idx, 1),
+              calendarDate(year, m.idx + 1, 0),
+              bounds
+            );
             const isCurrent =
               m.idx === (selected as Date).getMonth() &&
               cursor.getFullYear() === (selected as Date).getFullYear();
@@ -994,11 +1025,12 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 style={[styles.monthCell, { borderRadius: THEME.radii.sm }]}
                 disabled={!selectable}
                 onPress={() => {
-                  setCursor(new Date(cursor.getFullYear(), m.idx, 1));
+                  setCursor(calendarDate(year, m.idx, 1));
                   setViewMode("days");
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${m.name}`}
+                accessibilityState={{ disabled: !selectable, selected: isCurrent }}
               >
                 <View
                   style={[
@@ -1030,27 +1062,23 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   };
 
   const renderYears = () => {
-    const currentYear = (selected as Date).getFullYear();
-    const years: number[] = [];
-    // Center the year range around the selected year instead of cursor year
-    for (let y = currentYear - 60; y <= currentYear + 60; y++) years.push(y);
-
-    const selectedYearIndex = years.findIndex((y) => y === currentYear);
-    const scrollIndex = selectedYearIndex !== -1 ? selectedYearIndex : 60;
+    const years = Array.from({ length: 121 }, (_, index) => cursorYear + index - 60);
 
     const item = ({ item: y }: { item: number }) => {
-      const inRange =
-        between(new Date(y, 0, 1), effectiveMin, effectiveMax) ||
-        between(new Date(y, 11, 31), effectiveMin, effectiveMax);
+      const inRange = intersectsDateBounds(
+        calendarDate(y, 0, 1),
+        calendarDate(y, 11, 31),
+        bounds
+      );
       const isCurrent = y === (selected as Date).getFullYear();
       return (
         <TouchableOpacity
           disabled={!inRange}
-          onPress={() => {
+          onPress={inRange ? () => {
             triggerHaptic("medium");
-            setCursor(new Date(y, cursor.getMonth(), 1));
+            setCursor(calendarDate(y, cursor.getMonth(), 1));
             setViewMode("months");
-          }}
+          } : undefined}
           style={[
             styles.yearRow,
             {
@@ -1060,6 +1088,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           ]}
           accessibilityRole="button"
           accessibilityLabel={`Open year ${y}`}
+          accessibilityState={{ disabled: !inRange, selected: isCurrent }}
         >
           <Text
             style={{
@@ -1071,7 +1100,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
               fontSize: THEME.fontSizes.md,
             }}
           >
-            {y}
+            {number.format(y)}
           </Text>
         </TouchableOpacity>
       );
@@ -1084,435 +1113,159 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           data={years}
           keyExtractor={(y: number) => String(y)}
           getItemLayout={(_, index: number) => ({
-            length: 44,
-            offset: 44 * index,
+            length: 48,
+            offset: 48 * index,
             index,
           })}
           renderItem={item}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingVertical: 20 }}
-          onScrollToIndexFailed={(info) => {
-            // Handle scroll failure gracefully
-            const safeIndex = Math.min(
-              Math.max(0, info.index),
-              years.length - 1
-            );
-            setTimeout(() => {
-              yearListRef.current?.scrollToIndex({
-                index: safeIndex,
-                animated: false,
-                viewPosition: 0.5,
-              });
-            }, 50);
-          }}
         />
       </View>
     );
   };
 
   const renderTimePicker = () => {
-    // Helper to check if a time is within min/max constraints
-    const isTimeValid = (hour: number, minute: number) => {
-      if (!minTime && !maxTime) return true;
-
-      const timeInMinutes = hour * 60 + minute;
-
-      if (minTime) {
-        const minInMinutes = minTime.hour * 60 + minTime.minute;
-        if (timeInMinutes < minInMinutes) return false;
-      }
-
-      if (maxTime) {
-        const maxInMinutes = maxTime.hour * 60 + maxTime.minute;
-        if (timeInMinutes > maxInMinutes) return false;
-      }
-
-      return true;
-    };
-
-    const hours = is24Hour
-      ? Array.from({ length: 24 }, (_, i) => i)
-      : Array.from({ length: 12 }, (_, i) => i + 1); // [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-
-    const minutes = Array.from(
-      { length: 60 / minuteInterval },
-      (_, i) => i * minuteInterval
-    );
-
-    const ITEM_HEIGHT = 60;
-
-    // Calculate initial scroll positions
-    const getHourScrollIndex = () => {
-      if (is24Hour) {
-        return selectedHour;
-      } else {
-        // Convert 24-hour to 12-hour display (0->12, 13->1, etc.)
-        let displayHour = selectedHour % 12;
-        if (displayHour === 0) displayHour = 12;
-        // hours array is [1, 2, 3, ..., 12], so index is displayHour - 1
-        return displayHour - 1;
-      }
-    };
-
-    const getMinuteScrollIndex = () => {
-      return minutes.findIndex((m) => m === selectedMinute);
-    };
-
-    // Handle scroll-based selection for hours
-    const handleHourScroll = (event: any) => {
-      const { contentOffset } = event.nativeEvent;
-      const index = Math.round(contentOffset.y / ITEM_HEIGHT);
-      const clampedIndex = Math.max(0, Math.min(index, hours.length - 1));
-      const selectedHourValue = hours[clampedIndex]; // 1-12 or 0-23
-
-      let actualHour;
-      if (is24Hour) {
-        actualHour = selectedHourValue;
-      } else {
-        // Convert 12-hour display to 24-hour based on current AM/PM period
-        // selectedHourValue is 1-12
-        const currentlyPM = selectedHour >= 12;
-        if (selectedHourValue === 12) {
-          // 12 AM = 0, 12 PM = 12
-          actualHour = currentlyPM ? 12 : 0;
-        } else {
-          // 1-11 AM = 1-11, 1-11 PM = 13-23
-          actualHour = currentlyPM ? selectedHourValue + 12 : selectedHourValue;
-        }
-      }
-
-      // Check if time is valid before updating
-      if (!isTimeValid(actualHour, selectedMinute)) {
-        return;
-      }
-
-      // Only update if the value actually changed
-      if (actualHour !== selectedHour) {
-        // Trigger subtle haptic on every item change
-        if (actualHour !== lastHapticHourRef.current) {
-          lastHapticHourRef.current = actualHour;
-          triggerHaptic("light");
-        }
-
-        // Update immediately without debouncing
-        setSelectedHour(actualHour);
-        setSelected((prev) => {
-          const newDate = new Date(prev);
-          newDate.setHours(actualHour);
-          return newDate;
-        });
-      }
-    };
-
-    // Handle scroll-based selection for minutes
-    const handleMinuteScroll = (event: any) => {
-      const { contentOffset } = event.nativeEvent;
-      const index = Math.round(contentOffset.y / ITEM_HEIGHT);
-      const clampedIndex = Math.max(0, Math.min(index, minutes.length - 1));
-      const selectedMinuteValue = minutes[clampedIndex];
-
-      // Check if time is valid before updating
-      if (!isTimeValid(selectedHour, selectedMinuteValue)) {
-        return;
-      }
-
-      // Only update if the value actually changed
-      if (selectedMinuteValue !== selectedMinute) {
-        // Trigger subtle haptic on every item change
-        if (selectedMinuteValue !== lastHapticMinuteRef.current) {
-          lastHapticMinuteRef.current = selectedMinuteValue;
-          triggerHaptic("light");
-        }
-
-        // Update immediately without debouncing
-        setSelectedMinute(selectedMinuteValue);
-        setSelected((prev) => {
-          const newDate = new Date(prev);
-          newDate.setMinutes(selectedMinuteValue);
-          return newDate;
-        });
-      }
-    };
-
-    const renderTimeItem = (
-      value: number,
-      isSelected: boolean,
-      isDisabled: boolean
-    ) => {
+    if (selectedTime === null) {
       return (
-        <View style={[styles.timeItem, { height: ITEM_HEIGHT }]}>
-          <Text
-            style={{
-              color: isDisabled
-                ? THEME.colors.disabledForeground
-                : isSelected
-                ? THEME.colors.foreground
-                : THEME.colors.mutedForeground,
-              fontSize: isSelected ? 32 : 20,
-              fontWeight: isSelected ? "700" : "400",
-              opacity: isDisabled ? 0.2 : isSelected ? 1 : 0.4,
-              textDecorationLine: isDisabled ? "line-through" : "none",
-            }}
-          >
-            {String(value).padStart(2, "0")}
-          </Text>
+        <View style={styles.timePickerContainer}>
+          <Text style={{ color: THEME.colors.mutedForeground }}>No available times</Text>
         </View>
       );
+    }
+
+    const rowHeight = TIME_ROW_HEIGHT * Math.max(1, fontScale);
+    const hour = selectedHour;
+    const minute = selectedMinute;
+    const { hours, minutes, periods } = getTimeWheelOptions(timeSlots, selectedTime, is24Hour);
+
+    const selectTime = (slot: number | null) => {
+      if (slot === null || slot === selectedTime) return;
+      const next = new Date(selected);
+      next.setHours(Math.floor(slot / 60), slot % 60, 0, 0);
+      setDraft(next);
+      triggerHaptic("light");
     };
-
-    const hourItems = ({
-      item: hour,
-      index,
-    }: {
-      item: number;
-      index: number;
-    }) => {
-      const currentIndex = getHourScrollIndex();
-      const actualHour = is24Hour
-        ? hour
-        : hour === 12
-        ? selectedHour >= 12
-          ? 12
-          : 0
-        : selectedHour >= 12
-        ? hour + 12
-        : hour;
-      const isDisabled = !isTimeValid(actualHour, selectedMinute);
-      return renderTimeItem(hour, index === currentIndex, isDisabled);
-    };
-
-    const minuteItems = ({
-      item: minute,
-      index,
-    }: {
-      item: number;
-      index: number;
-    }) => {
-      const currentIndex = getMinuteScrollIndex();
-      const isDisabled = !isTimeValid(selectedHour, minute);
-      return renderTimeItem(minute, index === currentIndex, isDisabled);
-    };
-
-    // Handle AM/PM scroll
-    const handleAmPmScroll = (event: any) => {
-      const { contentOffset } = event.nativeEvent;
-      const index = Math.round(contentOffset.y / ITEM_HEIGHT);
-      const isPM = index === 1;
-
-      const newHour = isPM
-        ? selectedHour < 12 ? selectedHour + 12 : selectedHour
-        : selectedHour >= 12 ? selectedHour - 12 : selectedHour;
-
-      if (newHour !== selectedHour) {
-        setSelectedHour(newHour);
-        setSelected((prev) => {
-          const newDate = new Date(prev);
-          newDate.setHours(newHour);
-          return newDate;
-        });
-        triggerHaptic("light");
-      }
-    };
-
-    const ampmData = ["AM", "PM"];
-    const renderAmPmItem = ({ item, index }: { item: string; index: number }) => {
-      const isSelected = (selectedHour < 12 && index === 0) || (selectedHour >= 12 && index === 1);
-      return (
-        <View style={[styles.timeItem, { height: ITEM_HEIGHT }]}>
-          <Text
-            style={{
-              color: isSelected ? THEME.colors.foreground : THEME.colors.mutedForeground,
-              fontSize: isSelected ? 24 : 16,
-              fontWeight: isSelected ? "700" : "400",
-              opacity: isSelected ? 1 : 0.4,
-            }}
-          >
-            {item}
-          </Text>
-        </View>
-      );
-    };
+    const formatNumber = (number: number) => paddedNumber.format(number);
 
     return (
-      <View style={styles.timePickerContainer}>
-        {/* Subtle background highlight for selected item area */}
-        <View style={styles.timeSelectionIndicator} pointerEvents="none">
-          <View
-            style={[
-              styles.selectionBox,
-              {
-                backgroundColor: withAlpha(THEME.colors.accent, 0.05),
-                borderRadius: ITEM_HEIGHT / 2,
-                height: ITEM_HEIGHT,
-              },
-            ]}
-          />
-        </View>
-
-        <View style={styles.timeColumn}>
-          <FlatList
-            ref={hourScrollRef}
-            data={hours}
-            keyExtractor={(hour) => String(hour)}
-            renderItem={hourItems}
-            showsVerticalScrollIndicator={false}
-            getItemLayout={(_, index) => ({
-              length: ITEM_HEIGHT,
-              offset: ITEM_HEIGHT * index,
-              index,
-            })}
-            style={styles.timeList}
-            snapToInterval={ITEM_HEIGHT}
-            snapToAlignment="center"
-            decelerationRate="fast"
-            onScroll={handleHourScroll}
-            onScrollEndDrag={handleHourScroll}
-            scrollEventThrottle={16}
-            contentContainerStyle={{ paddingVertical: ITEM_HEIGHT * 2 }}
-            initialScrollIndex={getHourScrollIndex()}
-            removeClippedSubviews={false}
-            nestedScrollEnabled={true}
-          />
-        </View>
-
-        <View style={styles.timeSeparator}>
-          <Text
-            style={[
-              styles.timeSeparatorText,
-              { color: THEME.colors.foreground },
-            ]}
-          >
-            :
-          </Text>
-        </View>
-
-        <View style={styles.timeColumn}>
-          <FlatList
-            ref={minuteScrollRef}
-            data={minutes}
-            keyExtractor={(minute) => String(minute)}
-            renderItem={minuteItems}
-            showsVerticalScrollIndicator={false}
-            getItemLayout={(_, index) => ({
-              length: ITEM_HEIGHT,
-              offset: ITEM_HEIGHT * index,
-              index,
-            })}
-            style={styles.timeList}
-            snapToInterval={ITEM_HEIGHT}
-            snapToAlignment="center"
-            decelerationRate="fast"
-            onScroll={handleMinuteScroll}
-            onScrollEndDrag={handleMinuteScroll}
-            scrollEventThrottle={16}
-            contentContainerStyle={{ paddingVertical: ITEM_HEIGHT * 2 }}
-            initialScrollIndex={getMinuteScrollIndex()}
-            removeClippedSubviews={false}
-            nestedScrollEnabled={true}
-          />
-        </View>
-
-        {/* AM/PM scroll wheel on the right */}
-        {!is24Hour && (
-          <View style={styles.ampmColumn}>
-            <FlatList
-              ref={ampmScrollRef}
-              data={ampmData}
-              keyExtractor={(item) => item}
-              renderItem={renderAmPmItem}
-              showsVerticalScrollIndicator={false}
-              getItemLayout={(_, index) => ({
-                length: ITEM_HEIGHT,
-                offset: ITEM_HEIGHT * index,
-                index,
-              })}
-              style={styles.ampmList}
-              snapToInterval={ITEM_HEIGHT}
-              snapToAlignment="center"
-              decelerationRate="fast"
-              onScroll={handleAmPmScroll}
-              scrollEventThrottle={16}
-              contentContainerStyle={{ paddingVertical: ITEM_HEIGHT * 2 }}
-              initialScrollIndex={selectedHour < 12 ? 0 : 1}
-              removeClippedSubviews={false}
-              nestedScrollEnabled={true}
+      <View style={styles.timeViewport}>
+        <View style={[styles.timePickerContainer, { height: rowHeight * 5 }]}>
+          <View style={styles.timeSelectionIndicator} pointerEvents="none">
+            <View
+              style={[
+                styles.selectionBox,
+                {
+                  backgroundColor: withAlpha(THEME.colors.accent, 0.05),
+                  borderRadius: rowHeight / 2,
+                  height: rowHeight,
+                },
+              ]}
             />
           </View>
-        )}
+          <View style={styles.timeColumn}>
+            <TimeWheel
+              key={hours.join(",")}
+              options={hours}
+              label="Hours"
+              rowHeight={rowHeight}
+              reduceMotion={reduceMotion}
+              selected={hour}
+              theme={THEME}
+              labelFor={(option) => formatNumber(is24Hour ? option : getDisplayHour(option))}
+              onSelect={(option) => selectTime(nearestTimeSlot(
+                timeSlots.filter((slot) => Math.floor(slot / 60) === option),
+                option * 60 + minute
+              ))}
+              style={[styles.timeList, { height: rowHeight * 5 }]}
+            />
+          </View>
+          <View style={styles.timeSeparator}>
+            <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground }]}>:</Text>
+          </View>
+          <View style={styles.timeColumn}>
+            <TimeWheel
+              key={minutes.join(",")}
+              options={minutes}
+              label="Minutes"
+              rowHeight={rowHeight}
+              reduceMotion={reduceMotion}
+              selected={minute}
+              theme={THEME}
+              labelFor={formatNumber}
+              onSelect={(option) => selectTime(hour * 60 + option)}
+              style={[styles.timeList, { height: rowHeight * 5 }]}
+            />
+          </View>
+          {!is24Hour && (
+            <View style={styles.ampmColumn}>
+              <TimeWheel
+                key={periods.join(",")}
+                options={periods}
+                label="AM or PM"
+                rowHeight={rowHeight}
+                reduceMotion={reduceMotion}
+                selected={Math.floor(hour / 12)}
+                theme={THEME}
+                labelFor={(option) => dayPeriods[option]}
+                onSelect={(period) => selectTime(nearestTimeSlot(
+                  timeSlots.filter((slot) => Math.floor(slot / 720) === period),
+                  get24Hour(getDisplayHour(hour), period) * 60 + minute
+                ))}
+                style={[styles.ampmList, { height: rowHeight * 5 }]}
+              />
+            </View>
+          )}
+        </View>
       </View>
     );
   };
 
-  if (!mounted) return null;
-
   return (
-    <Modal
-      transparent
-      visible={mounted}
-      animationType="none"
-      onRequestClose={onClose}
+    <View
       testID={testID}
+      style={[
+        styles.container,
+        {
+          backgroundColor: THEME.colors.background,
+          borderRadius: THEME.radii.lg,
+          overflow: "hidden",
+          ...(THEME.shadows as object),
+        },
+        style,
+      ]}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        {renderBackdrop ? (
-          renderBackdrop(backdropOpacity)
-        ) : showDefaultBackdrop ? (
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: backdropColor, opacity: backdropOpacity },
-            ]}
-          />
-        ) : null}
-      </Pressable>
-
-      <Animated.View
-        style={[
-          styles.sheet,
-          {
-            transform: [{ translateY }],
-            backgroundColor: THEME.colors.background,
-            borderTopLeftRadius: 20,
-            borderTopRightRadius: 20,
-            overflow: "hidden",
-            ...(THEME.shadows as object),
-            opacity,
-          },
-          style,
-        ]}
-      >
-        {renderHeader()}
-        <View
-          style={[styles.divider, { backgroundColor: THEME.colors.divider }]}
-        />
-        <View style={{ backgroundColor: THEME.colors.surface, height: 360 }}>
-          {viewMode === "days" && renderDays()}
-          {viewMode === "months" && renderMonths()}
-          {viewMode === "years" && (
-            <View
-              style={{
-                paddingHorizontal: THEME.space.md,
-                paddingBottom: THEME.space.md,
-                flex: 1,
-              }}
-            >
-              {renderYears()}
-            </View>
-          )}
-          {viewMode === "time" && (
-            <View
-              style={{
-                paddingHorizontal: THEME.space.md,
-                paddingBottom: THEME.space.md,
-                flex: 1,
-              }}
-            >
-              {renderTimePicker()}
-            </View>
-          )}
-        </View>
-      </Animated.View>
-    </Modal>
+      {renderHeader()}
+      <View
+        style={[styles.divider, { backgroundColor: THEME.colors.divider }]}
+      />
+      <View style={{ backgroundColor: THEME.colors.surface, height: Math.min(360, Math.max(64, windowHeight - 140)) }}>
+        {viewMode === "days" && <ScrollView nestedScrollEnabled>{renderDays()}</ScrollView>}
+        {viewMode === "months" && <ScrollView nestedScrollEnabled>{renderMonths()}</ScrollView>}
+        {viewMode === "years" && (
+          <View
+            style={{
+              paddingHorizontal: THEME.space.md,
+              paddingBottom: THEME.space.md,
+              flex: 1,
+            }}
+          >
+            {renderYears()}
+          </View>
+        )}
+        {viewMode === "time" && (
+          <View
+            style={{
+              paddingHorizontal: THEME.space.md,
+              paddingBottom: THEME.space.md,
+              flex: 1,
+            }}
+          >
+            {renderTimePicker()}
+          </View>
+        )}
+      </View>
+    </View>
   );
 };
 
@@ -1521,8 +1274,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
  **********************/
 
 const styles = StyleSheet.create({
-  backdrop: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
-  sheet: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  container: { width: "100%", maxWidth: 400 },
   header: { paddingBottom: 8 },
   headerRow: {
     flexDirection: "row",
@@ -1540,14 +1292,16 @@ const styles = StyleSheet.create({
     marginVertical: 2,
   },
   weekLabel: {
-    width: String(100 / 7) + "%",
+    flex: 1,
+    minWidth: 0,
     textAlign: "center",
     paddingVertical: 6,
     fontWeight: "500",
-  } as any,
-  dayCell: { width: String(100 / 7) + "%", alignItems: "center" } as any,
+  },
+  dayCell: { flex: 1, minWidth: 0, alignItems: "center" },
   dayPill: {
-    width: 36,
+    width: "100%",
+    maxWidth: 36,
     height: 36,
     alignItems: "center",
     justifyContent: "center",
@@ -1606,12 +1360,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "500",
   },
+  timeViewport: { flex: 1, overflow: "hidden", justifyContent: "center" },
   timePickerContainer: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
-    height: 300,
+    paddingHorizontal: 4,
     position: "relative",
   },
   timeColumn: {
@@ -1619,14 +1373,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  timeLabel: {
-    fontSize: 14,
-    fontWeight: "500",
-    marginBottom: 8,
-  },
   timeList: {
-    height: 300,
-    flex: 1,
+    alignSelf: "stretch",
   },
   timeItem: {
     justifyContent: "center",
@@ -1635,45 +1383,20 @@ const styles = StyleSheet.create({
   timeSeparator: {
     justifyContent: "center",
     alignItems: "center",
-    width: 40,
-    marginHorizontal: 8,
+    marginHorizontal: 4,
   },
   timeSeparatorText: {
     fontSize: 36,
     fontWeight: "200",
   },
   ampmColumn: {
-    width: 60,
+    flex: 0.8,
+    minWidth: 0,
     alignItems: "center",
     justifyContent: "center",
-    marginLeft: 8,
-    marginRight: 16,
+    marginStart: 4,
   },
-  ampmList: {
-    height: 300,
-    width: 60,
-  },
-  ampmContainer: {
-    height: 300,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 12,
-  },
-  ampmContainerBottom: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 16,
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    paddingBottom: 8,
-  },
-  ampmButton: {
-    paddingVertical: 12,
-    paddingHorizontal: 32,
-    minWidth: 100,
-    alignItems: "center",
-  },
+  ampmList: { alignSelf: "stretch" },
   timeSelectionIndicator: {
     position: "absolute",
     top: 0,
