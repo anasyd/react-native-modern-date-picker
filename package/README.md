@@ -3,6 +3,7 @@
 A customizable React Native calendar and time picker for Expo and bare React Native apps.
 
 [![npm version](https://img.shields.io/npm/v/@anasyd/react-native-modern-date-picker)](https://www.npmjs.com/package/@anasyd/react-native-modern-date-picker)
+[![CI](https://github.com/anasyd/react-native-modern-date-picker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anasyd/react-native-modern-date-picker/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/anasyd/react-native-modern-date-picker/blob/main/LICENSE)
 
 - Pick a date, time, datetime, or date range.
@@ -19,7 +20,7 @@ A customizable React Native calendar and time picker for Expo and bare React Nat
 npm install @anasyd/react-native-modern-date-picker
 ```
 
-The registry currently serves **1.2.1**. Use the [v1.2.1 release](https://github.com/anasyd/react-native-modern-date-picker/releases/tag/v1.2.1) for that version's source and documentation. The examples below describe the upcoming inline API on the development branch. The package declares React 18+ and React Native 0.65+ as peers. The example tests the versions pinned in its lockfile.
+The registry currently serves **1.2.1**. Use the [v1.2.1 release](https://github.com/anasyd/react-native-modern-date-picker/releases/tag/v1.2.1) for that version's source and documentation. The examples below describe the upcoming inline API in the repository source. The package declares React 18+ and React Native 0.65+ as peers. The example tests the versions pinned in its lockfile.
 
 ## Quick start
 
@@ -96,7 +97,7 @@ export default function StayDates() {
 
 Date and range values use local calendar days. Time and datetime edits stay in the picker until **Done**. A second tap on the same day completes a range. A tap on an earlier day starts a new range. When an initial time falls between valid slots, the picker chooses the nearest slot and favors the earlier one on a tie.
 
-Use `createTheme` to resolve a preset and custom colors, `extendTheme` to override an existing theme, and `ThemeProvider` with `useTheme` to share it. For haptics, pass a callback that invokes the vibration or haptic provider already used by your app. See the [Expo adapter](https://github.com/anasyd/react-native-modern-date-picker/blob/time-picker/example/haptics.js).
+Use `createTheme` to resolve a preset and custom colors, `extendTheme` to override an existing theme, and `ThemeProvider` with `useTheme` to share it. For haptics, pass a callback that invokes the vibration or haptic provider already used by your app. See the [Expo adapter](https://github.com/anasyd/react-native-modern-date-picker/blob/main/example/haptics.js).
 
 ## Development
 
@@ -108,7 +109,7 @@ npm run check
 npm run start:example
 ```
 
-See [contributing and releases](https://github.com/anasyd/react-native-modern-date-picker/blob/time-picker/CONTRIBUTING.md) and the [changelog](https://github.com/anasyd/react-native-modern-date-picker/blob/time-picker/package/CHANGELOG.md).
+See [contributing and releases](https://github.com/anasyd/react-native-modern-date-picker/blob/main/CONTRIBUTING.md) and the [changelog](https://github.com/anasyd/react-native-modern-date-picker/blob/main/package/CHANGELOG.md).
 
 ## License
 

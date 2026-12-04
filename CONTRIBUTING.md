@@ -16,6 +16,13 @@ views to check callbacks, controlled state, and accessibility properties. CI als
 installs the verified npm tarball into the Expo example, typechecks the public
 TypeScript API, and exports iOS and Android bundles.
 
+## Changes that need tests
+
+Add regression coverage for behavior changes. Submit pull requests against
+`main` and check the CI result before merging. For changes to gestures,
+layout, accessibility, or haptics, include the devices and OS versions used
+for native checks.
+
 ## Native smoke tests
 
 Open the example gallery on iOS and Android. Exercise inline and modal flows,
