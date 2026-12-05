@@ -617,7 +617,12 @@ function TimeWheel({
       nestedScrollEnabled
     >
       {options.map((option, index) => (
-        <View key={option} style={[styles.timeItem, { height: rowHeight }]}>
+        <View
+          key={option}
+          style={[styles.timeItem, { height: rowHeight }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
           <Animated.Text
             style={{
               color: option === selected ? theme.colors.foreground : theme.colors.mutedForeground,
@@ -1399,7 +1404,11 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
               style={[styles.timeList, { height: rowHeight * 5 }]}
             />
           </View>
-          <View style={styles.timeSeparator}>
+          <View
+            style={styles.timeSeparator}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
             <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground, fontSize: 36 * labelScale }]}>:</Text>
           </View>
           <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>

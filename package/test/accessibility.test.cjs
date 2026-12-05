@@ -123,6 +123,10 @@ test("adjustable wheels announce their values and honor intervals and time limit
   assert.equal(control("Hours").props.accessibilityRole, "adjustable");
   assert.equal(control("Hours").props.accessibilityValue.text, "09");
   assert.equal(control("Minutes").props.accessibilityValue.text, "30");
+  for (const row of control("Minutes").findAllByType("View")) {
+    assert.equal(row.props.importantForAccessibility, "no-hide-descendants");
+    assert.equal(row.props.accessibilityElementsHidden, true);
+  }
   assert.equal(control("AM or PM").props.accessibilityValue.text, "AM");
   assert.equal(control("AM or PM").props.accessibilityState.disabled, true);
   adjust("AM or PM", "increment");
