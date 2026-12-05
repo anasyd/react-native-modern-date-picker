@@ -415,6 +415,15 @@ const DEFAULT_ACCESSIBILITY_LABELS: PickerAccessibilityLabels = {
   openYear: (year) => `Open year ${year}`,
 };
 
+function withLabelOverrides<T extends object>(defaults: T, overrides?: Partial<T>): T {
+  const labels = { ...defaults };
+  for (const key in defaults) {
+    const value = overrides?.[key];
+    if (value !== undefined) labels[key] = value;
+  }
+  return labels;
+}
+
 export type ModernDatePickerProps = {
   value?: Date | null;
   defaultValue?: Date;
@@ -649,13 +658,12 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     return extendTheme(ctx, created);
   }, [theme, ctx]);
 
-  const labels = { ...DEFAULT_LABELS, ...labelOverrides };
-  const a11y = {
+  const labels = withLabelOverrides(DEFAULT_LABELS, labelOverrides);
+  const a11y = withLabelOverrides({
     ...DEFAULT_ACCESSIBILITY_LABELS,
-    ...(labelOverrides?.done !== undefined && { done: labels.done }),
-    ...(labelOverrides?.selectTime !== undefined && { selectTime: labels.selectTime }),
-    ...accessibilityLabels,
-  };
+    done: labels.done,
+    selectTime: labelOverrides?.selectTime ?? DEFAULT_ACCESSIBILITY_LABELS.selectTime,
+  }, accessibilityLabels);
   const now = new Date();
   const today = stripTime(now);
   const bounds = resolveDateBounds(today, minDate, maxDate, minAge, maxAge);

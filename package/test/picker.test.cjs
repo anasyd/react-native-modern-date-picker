@@ -332,3 +332,17 @@ test("custom time labels and header actions reflect slot availability", (t) => {
   picker.press("Custom confirm");
   assert.deepEqual(picker.calls, [["change", date(1, 5, 9)], ["close"]]);
 });
+
+test("undefined label overrides retain the default calendar and confirmation labels", (t) => {
+  const picker = renderPicker(t, {
+    defaultValue: date(1, 5, 21),
+    mode: "datetime",
+    labels: { done: undefined },
+    accessibilityLabels: { day: undefined, done: undefined },
+    maxTime: { hour: 17, minute: 0 },
+  });
+  picker.select(date(1, 5));
+  assert.ok(picker.findButton("Done"));
+  picker.press("Done");
+  assert.deepEqual(picker.calls, [["change", date(1, 5, 17)], ["close"]]);
+});
