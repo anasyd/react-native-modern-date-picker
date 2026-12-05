@@ -25,8 +25,15 @@ def snapshot(version):
     if json.loads(manifest)["version"] != version:
         raise ValueError(f"{tag} does not match npm version {version}")
 
-    source = "website/docs"
-    archive = subprocess.check_output(["git", "archive", tag, source], cwd=ROOT)
+    source = "docs"
+    guide = subprocess.run(
+        ["git", "cat-file", "-e", f"{tag}:{source}/index.md"], cwd=ROOT
+    )
+    if guide.returncode:
+        source = "website/docs"
+    archive = subprocess.check_output(
+        ["git", "archive", tag, f"{source}/index.md", f"{source}/images"], cwd=ROOT
+    )
     with tarfile.open(fileobj=io.BytesIO(archive)) as docs:
         for member in docs.getmembers():
             if not member.isfile():

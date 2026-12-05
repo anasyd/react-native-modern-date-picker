@@ -16,6 +16,8 @@ module.exports = {
       blog: false,
       theme: { customCss: './src/css/custom.css' },
       docs: {
+        path: '.',
+        include: ['index.md'],
         routeBasePath: '/',
         sidebarPath: false,
         lastVersion: latestVersion,
