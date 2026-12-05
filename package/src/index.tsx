@@ -532,6 +532,7 @@ function TimeWheel({
   const initialOffset = useRef({ x: 0, y: selectedOffset });
   const lastOffset = useRef(selectedOffset);
   const lastIndex = useRef(selectedIndex);
+  const pendingAnnouncement = useRef<number | null>(null);
   const interaction = useRef(createWheelInteraction()).current;
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const [scrollOffset] = useState(() => new Animated.Value(selectedOffset));
@@ -577,22 +578,33 @@ function TimeWheel({
     }
   ), [scrollOffset]);
 
-  return (
+  useEffect(() => {
+    if (pendingAnnouncement.current !== selected) return;
+    pendingAnnouncement.current = null;
+    AccessibilityInfo.announceForAccessibility(`${label}, ${labelFor(selected)}`);
+  }, [label, labelFor, selected]);
+
+  const accessibilityProps = {
+    accessible: true,
+    accessibilityRole: "adjustable" as const,
+    accessibilityLabel: label,
+    accessibilityValue: { text: labelFor(selected) },
+    accessibilityState: { disabled: options.length < 2 },
+    accessibilityActions: [{ name: "increment" }, { name: "decrement" }],
+    onAccessibilityAction: ({ nativeEvent }: NativeSyntheticEvent<{ actionName: string }>) => {
+      const step = nativeEvent.actionName === "increment" ? 1 : nativeEvent.actionName === "decrement" ? -1 : 0;
+      if (step === 0 || options[selectedIndex + step] === undefined) return;
+      const next = options[selectedIndex + step];
+      if (isAndroid) pendingAnnouncement.current = next;
+      onSelect(next);
+    },
+  };
+
+  const wheel = (
     <Animated.ScrollView
       ref={scrollRef}
       style={style}
-      accessible
-      accessibilityRole="adjustable"
-      accessibilityLabel={label}
-      accessibilityValue={{ text: labelFor(selected) }}
-      accessibilityState={{ disabled: options.length < 2 }}
-      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-      onAccessibilityAction={({ nativeEvent }) => {
-        const step = nativeEvent.actionName === "increment" ? 1 : nativeEvent.actionName === "decrement" ? -1 : 0;
-        if (step === 0) return;
-        const next = selectedIndex + step;
-        if (options[next] !== undefined) onSelect(options[next]);
-      }}
+      {...(isAndroid ? { importantForAccessibility: "no-hide-descendants" as const } : accessibilityProps)}
       contentContainerStyle={{ paddingVertical: rowHeight * 2 }}
       contentOffset={initialOffset.current}
       contentInsetAdjustmentBehavior="never"
@@ -617,7 +629,12 @@ function TimeWheel({
       nestedScrollEnabled
     >
       {options.map((option, index) => (
-        <View key={option} style={[styles.timeItem, { height: rowHeight }]}>
+        <View
+          key={option}
+          style={[styles.timeItem, { height: rowHeight }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
           <Animated.Text
             style={{
               color: option === selected ? theme.colors.foreground : theme.colors.mutedForeground,
@@ -633,6 +650,10 @@ function TimeWheel({
       ))}
     </Animated.ScrollView>
   );
+
+  // A native Android ScrollView also responds to TalkBack's scroll actions.
+  // Keep the adjustable control separate so each action changes only one slot.
+  return isAndroid ? <View style={styles.timeList} {...accessibilityProps}>{wheel}</View> : wheel;
 }
 
 const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
@@ -1399,7 +1420,11 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
               style={[styles.timeList, { height: rowHeight * 5 }]}
             />
           </View>
-          <View style={styles.timeSeparator}>
+          <View
+            style={styles.timeSeparator}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
             <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground, fontSize: 36 * labelScale }]}>:</Text>
           </View>
           <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>

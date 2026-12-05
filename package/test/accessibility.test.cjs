@@ -14,6 +14,7 @@ let reduceMotion;
 let onReduceMotionChange;
 let fontScale;
 let scrollOffsets;
+let announcements;
 const FlatList = React.forwardRef(function MockFlatList(props, ref) {
   React.useImperativeHandle(ref, () => ({
     scrollToIndex() {},
@@ -29,6 +30,7 @@ const FlatList = React.forwardRef(function MockFlatList(props, ref) {
 const native = {
   AccessibilityInfo: {
     isReduceMotionEnabled: async () => reduceMotion,
+    announceForAccessibility: (value) => announcements.push(value),
     addEventListener(event, listener) {
       assert.equal(event, "reduceMotionChanged");
       onReduceMotionChange = listener;
@@ -63,6 +65,8 @@ async function mount(t, props, settings = {}) {
   reduceMotion = settings.reduceMotion ?? true;
   fontScale = settings.fontScale ?? 1;
   scrollOffsets = [];
+  announcements = [];
+  native.Platform.OS = settings.platform ?? "ios";
   const options = { open: true, onClose() {}, locale: "en-US", ...props };
   let renderer;
   await act(async () => { renderer = create(React.createElement(ModernDatePicker, options)); });
@@ -123,6 +127,10 @@ test("adjustable wheels announce their values and honor intervals and time limit
   assert.equal(control("Hours").props.accessibilityRole, "adjustable");
   assert.equal(control("Hours").props.accessibilityValue.text, "09");
   assert.equal(control("Minutes").props.accessibilityValue.text, "30");
+  for (const row of control("Minutes").findAllByType("View")) {
+    assert.equal(row.props.importantForAccessibility, "no-hide-descendants");
+    assert.equal(row.props.accessibilityElementsHidden, true);
+  }
   assert.equal(control("AM or PM").props.accessibilityValue.text, "AM");
   assert.equal(control("AM or PM").props.accessibilityState.disabled, true);
   adjust("AM or PM", "increment");
@@ -156,4 +164,20 @@ test("reduced motion updates the wheel deceleration without dismissing the picke
   assert.equal(control("Hours").props.decelerationRate, 0);
   act(() => onReduceMotionChange(false));
   assert.equal(control("Hours").props.decelerationRate, "fast");
+});
+
+test("Android announces one new minute through its adjustable control", async (t) => {
+  const { control } = await mount(t, {
+    mode: "time",
+    defaultValue: new Date(2024, 4, 15, 9, 30),
+    minuteInterval: 5,
+  }, { platform: "android" });
+  const minute = control("Minutes");
+  assert.equal(minute.type, "View");
+  const scrollView = minute.findByType("ScrollView");
+  assert.equal(scrollView.props.importantForAccessibility, "no-hide-descendants");
+  assert.equal(scrollView.props.onAccessibilityAction, undefined);
+  act(() => minute.props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
+  assert.equal(control("Minutes").props.accessibilityValue.text, "35");
+  assert.deepEqual(announcements, ["Minutes, 35"]);
 });
