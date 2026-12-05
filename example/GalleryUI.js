@@ -1,6 +1,33 @@
 import React from "react";
-import { Button, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+export const demoTheme = {
+  preset: "light",
+  palette: { primary: "#ffffff", secondary: "#142b26", accent: "#206653" },
+  overrides: { shadows: {} },
+};
+
+export function Button({ title, onPress, disabled = false, variant = "secondary" }) {
+  const primary = variant === "primary";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        primary && styles.primaryButton,
+        variant === "quiet" && styles.quietButton,
+        pressed && styles.buttonPressed,
+        disabled && styles.buttonDisabled,
+      ]}
+    >
+      <Text style={[styles.buttonLabel, primary && styles.primaryButtonLabel]}>{title}</Text>
+    </Pressable>
+  );
+}
 
 export function Choice({ label, language, checked, onPress }) {
   return (
@@ -31,9 +58,9 @@ export function PickerModal({ open, close, title, closeLabel = "Cancel", childre
         <SafeAreaView style={styles.overlay}>
           <ScrollView contentContainerStyle={styles.modalContainer} nestedScrollEnabled>
             <View style={styles.modalCard} accessibilityViewIsModal>
-              <Text style={styles.cardTitle} accessibilityRole="header">{title}</Text>
+              {title && <Text style={styles.cardTitle} accessibilityRole="header">{title}</Text>}
               {children}
-              <Button title={closeLabel} onPress={close} />
+              <Button title={closeLabel} onPress={close} variant="quiet" />
             </View>
           </ScrollView>
         </SafeAreaView>
@@ -43,29 +70,39 @@ export function PickerModal({ open, close, title, closeLabel = "Cancel", childre
 }
 
 export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f1f5f9" },
+  screen: { flex: 1, backgroundColor: "#f2f6f3" },
   gallery: {
     width: "100%",
     maxWidth: 960,
     alignSelf: "center",
-    paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingHorizontal: 20,
+    paddingTop: 14,
     paddingBottom: 40,
-    gap: 12,
+    gap: 16,
   },
-  toolbar: { paddingHorizontal: 12, backgroundColor: "#f1f5f9", alignItems: "flex-start" },
-  title: { fontSize: 30, fontWeight: "700", color: "#0f172a" },
-  heading: { fontSize: 18, fontWeight: "700", color: "#0f172a", marginTop: 8 },
+  toolbar: { paddingHorizontal: 16, backgroundColor: "#f2f6f3", alignItems: "flex-start" },
+  title: { fontSize: 34, letterSpacing: -1.2, fontWeight: "700", color: "#142b26" },
+  heading: { fontSize: 18, fontWeight: "700", color: "#142b26", marginTop: 8 },
+  button: {
+    minHeight: 46, alignItems: "center", justifyContent: "center",
+    paddingHorizontal: 16, paddingVertical: 9, borderRadius: 14, backgroundColor: "#e5eee9",
+  },
+  primaryButton: { backgroundColor: "#206653" },
+  quietButton: { backgroundColor: "transparent" },
+  buttonPressed: { opacity: 0.72 },
+  buttonDisabled: { opacity: 0.45 },
+  buttonLabel: { color: "#1b5142", fontSize: 15, fontWeight: "600", textAlign: "center" },
+  primaryButtonLabel: { color: "#fff" },
   themeOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   themeOption: {
     paddingHorizontal: 16,
     paddingVertical: 12,
     minHeight: 48,
-    borderRadius: 8,
-    backgroundColor: "#fff",
+    borderRadius: 16,
+    backgroundColor: "#edf3ef",
   },
-  themeLabel: { color: "#1e3a8a", fontSize: 16, fontWeight: "600" },
-  selectedTheme: { backgroundColor: "#1e3a8a" },
+  themeLabel: { color: "#1b5142", fontSize: 15, fontWeight: "600" },
+  selectedTheme: { backgroundColor: "#206653" },
   selectedThemeLabel: { color: "#fff" },
   comparison: { gap: 16 },
   comparisonWide: { flexDirection: "row" },
@@ -74,19 +111,19 @@ export const styles = StyleSheet.create({
   nativeSpinner: { width: "100%", height: 216 },
   sampleGroup: { gap: 12 },
   sampleRow: { flexDirection: "row" },
-  card: { padding: 12, gap: 8, backgroundColor: "#fff", borderRadius: 12 },
-  cardTitle: { fontSize: 17, fontWeight: "600", color: "#0f172a" },
-  detail: { fontSize: 14, color: "#475569" },
-  inline: { borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: "#94a3b8" },
-  overlay: { flex: 1, backgroundColor: "rgba(15,23,42,0.7)" },
+  card: { padding: 16, gap: 12, backgroundColor: "#fff", borderRadius: 20 },
+  cardTitle: { fontSize: 19, fontWeight: "700", color: "#142b26" },
+  detail: { fontSize: 15, lineHeight: 21, color: "#4f655d" },
+  inline: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: "#c1d2c9" },
+  overlay: { flex: 1, backgroundColor: "rgba(11,31,27,0.64)" },
   modalContainer: { flexGrow: 1, justifyContent: "center", padding: 16 },
   modalCard: {
     width: "100%",
     maxWidth: 480,
     alignSelf: "center",
     gap: 12,
-    padding: 12,
-    borderRadius: 12,
+    padding: 16,
+    borderRadius: 24,
     backgroundColor: "#fff",
   },
 });

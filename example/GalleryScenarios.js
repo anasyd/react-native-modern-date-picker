@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { Button, Platform, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
 import { playPickerHaptic } from "./haptics";
-import { Choice, PickerModal, SelectedValue, styles } from "./GalleryUI";
+import { Button, Choice, PickerModal, SelectedValue, styles } from "./GalleryUI";
 
 const dateFormat = { dateStyle: "full", calendar: "gregory" };
 const appointmentFormat = {

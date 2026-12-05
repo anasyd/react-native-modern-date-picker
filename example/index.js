@@ -1,386 +1,130 @@
 import React, { useState } from "react";
 import { registerRootComponent } from "expo";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Button, View, Text, ScrollView, StyleSheet, Modal, Pressable } from "react-native";
+import { ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
 
+import { Button, Choice, demoTheme, PickerModal, styles as galleryStyles } from "./GalleryUI";
 import PickerGallery from "./PickerGallery";
 import { playPickerHaptic } from "./haptics";
-import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
+
+const dateFormat = { month: "short", day: "numeric" };
+const timeFormat = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+const timeTheme = {
+  preset: "dark",
+  palette: { primary: "#122e29", secondary: "#f4fbf7", accent: "#a8e6ca" },
+  overrides: { shadows: {} },
+};
+const timeStyles = {
+  selectionBand: { height: 36, borderRadius: 18, backgroundColor: "#285448" },
+};
+
+function initialTime() {
+  const date = new Date();
+  date.setHours(14, 30, 0, 0);
+  return date;
+}
 
 function App() {
   const [showGallery, setShowGallery] = useState(false);
-  // State for modal-based pickers
-  const [activePicker, setActivePicker] = useState(null); // 'date', 'time', 'datetime', 'age', 'business', or null
-
-  const [dateValue, setDateValue] = useState(null);
-  const [timeValue, setTimeValue] = useState(null);
-  const [datetimeValue, setDatetimeValue] = useState(null);
-  const [ageValue, setAgeValue] = useState(null);
-  const [businessHoursValue, setBusinessHoursValue] = useState(null);
-
-  // State for inline picker
-  const [showInlinePicker, setShowInlinePicker] = useState(true);
-  const [inlineValue, setInlineValue] = useState(new Date());
-
-  const formatDateTime = (date) => {
-    if (!date) return "None";
-    return date.toLocaleString();
-  };
-
-  const formatTime = (date) => {
-    if (!date) return "None";
-    return date.toLocaleTimeString();
-  };
+  const [timeOpen, setTimeOpen] = useState(false);
+  const [isRange, setIsRange] = useState(false);
+  const [date, setDate] = useState(() => new Date());
+  const [time, setTime] = useState(initialTime);
+  const [range, setRange] = useState({ start: null, end: null });
+  const closeTime = () => setTimeOpen(false);
+  const formatDate = (day) => day.toLocaleDateString(undefined, dateFormat);
+  const selection = isRange
+    ? [range.start, range.end].filter(Boolean).map(formatDate).join(" – ") || "Select a start date"
+    : formatDate(date);
 
   if (showGallery) {
     return <PickerGallery onBack={() => setShowGallery(false)} />;
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.section}>
-        <Text style={styles.title}>Modern Date Picker Demo</Text>
-        <Button title="Open picker gallery" onPress={() => setShowGallery(true)} />
-        <Text style={styles.subtitle}>
-          Standalone picker - use inline or in your own modal
-        </Text>
+    <ScrollView style={galleryStyles.screen} contentContainerStyle={styles.content} nestedScrollEnabled>
+      <View style={styles.hero}>
+        <Text style={styles.title} accessibilityRole="header">Date Picker</Text>
+        <Text style={styles.subtitle}>Choose a date, a range, or a time.</Text>
+        <View style={styles.heroActions}>
+          <Button title="Open time wheel" onPress={() => setTimeOpen(true)} variant="primary" />
+          <Button title="Browse examples" onPress={() => setShowGallery(true)} />
+        </View>
       </View>
-
-      {/* Inline Picker Example */}
-      <View style={styles.pickerSection}>
-        <Text style={styles.sectionTitle}>Inline Date Picker</Text>
-        <Text style={styles.value}>
-          Selected: {inlineValue ? inlineValue.toDateString() : "None"}
-        </Text>
-        <Button
-          title={showInlinePicker ? "Hide Inline Picker" : "Show Inline Picker"}
-          onPress={() => setShowInlinePicker(!showInlinePicker)}
-        />
-        {showInlinePicker && (
-          <View style={styles.pickerContainer}>
-            <ModernDatePicker
-              onHaptic={playPickerHaptic}
-              mode="date"
-              value={inlineValue}
-              onChange={setInlineValue}
-              maxDate={new Date()}
-              theme={{
-                preset: "light",
-                palette: {
-                  primary: "#ffffff",
-                  secondary: "#000000",
-                  accent: "#2563eb",
-                },
-              }}
-            />
-          </View>
-        )}
-      </View>
-
-      {/* Modal-based Pickers */}
-      <View style={styles.pickerSection}>
-        <Text style={styles.sectionTitle}>Date Only (in Modal)</Text>
-        <Text style={styles.value}>
-          Selected: {dateValue ? dateValue.toDateString() : "None"}
-        </Text>
-        <Button title="Pick Date" onPress={() => setActivePicker("date")} />
-      </View>
-
-      <View style={styles.pickerSection}>
-        <Text style={styles.sectionTitle}>Time Only (in Modal)</Text>
-        <Text style={styles.value}>Selected: {formatTime(timeValue)}</Text>
-        <Button title="Pick Time" onPress={() => setActivePicker("time")} />
-      </View>
-
-      <View style={styles.pickerSection}>
-        <Text style={styles.sectionTitle}>Date & Time (in Modal)</Text>
-        <Text style={styles.value}>
-          Selected: {formatDateTime(datetimeValue)}
-        </Text>
-        <Button
-          title="Pick DateTime"
-          onPress={() => setActivePicker("datetime")}
+      <View style={galleryStyles.card}>
+        <View style={styles.calendarHeading}>
+          <Text style={galleryStyles.cardTitle} accessibilityRole="header">Calendar</Text>
+          <Text style={styles.selection} accessibilityLiveRegion="polite">{selection}</Text>
+        </View>
+        <View style={galleryStyles.themeOptions} accessibilityRole="radiogroup">
+          <Choice label="Single date" checked={!isRange} onPress={() => setIsRange(false)} />
+          <Choice label="Date range" checked={isRange} onPress={() => setIsRange(true)} />
+        </View>
+        <ModernDatePicker
+          range={isRange}
+          value={date}
+          rangeValue={range}
+          onRangeChange={setRange}
+          onChange={setDate}
+          onHaptic={playPickerHaptic}
+          theme={demoTheme}
+          maxBodyHeight={300}
+          style={styles.picker}
         />
       </View>
-
-      <View style={styles.pickerSection}>
-        <Text style={styles.sectionTitle}>Age Restricted (18-65)</Text>
-        <Text style={styles.value}>
-          Selected: {ageValue ? ageValue.toDateString() : "None"}
-        </Text>
-        <Button title="Pick Birth Date" onPress={() => setActivePicker("age")} />
+      <View style={[galleryStyles.card, styles.timeSummary]}>
+        <View>
+          <Text style={galleryStyles.detail}>Selected time</Text>
+          <Text style={styles.time} accessibilityLiveRegion="polite">
+            {time.toLocaleTimeString(undefined, timeFormat)}
+          </Text>
+        </View>
+        <Button title="Change time" onPress={() => setTimeOpen(true)} />
       </View>
-
-      <View style={styles.pickerSection}>
-        <Text style={styles.sectionTitle}>Business Hours (9 AM - 5 PM)</Text>
-        <Text style={styles.value}>
-          Selected: {formatTime(businessHoursValue)}
-        </Text>
-        <Button
-          title="Pick Business Hours"
-          onPress={() => setActivePicker("business")}
+      <PickerModal open={timeOpen} close={closeTime}>
+        <ModernDatePicker
+          mode="time"
+          value={time}
+          onChange={setTime}
+          onSelect={closeTime}
+          onHaptic={playPickerHaptic}
+          theme={timeTheme}
+          maxBodyHeight={220}
+          styleSlots={timeStyles}
+          style={styles.picker}
         />
-      </View>
-
-      {/* Modal for Date Picker */}
-      <Modal
-        visible={activePicker === "date"}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setActivePicker(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setActivePicker(null)}
-          />
-          <View style={styles.modalContent} pointerEvents="box-none">
-            <ModernDatePicker
-              onHaptic={playPickerHaptic}
-              mode="date"
-              value={dateValue}
-              onChange={setDateValue}
-              onSelect={(date) => {
-                setDateValue(date);
-                setActivePicker(null); // Close modal on selection
-              }}
-              maxDate={new Date()}
-              theme={{
-                preset: "light",
-                palette: {
-                  primary: "#ffffff",
-                  secondary: "#ff0000ff",
-                  accent: "#2563eb",
-                },
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal for Time Picker */}
-      <Modal
-        visible={activePicker === "time"}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setActivePicker(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setActivePicker(null)}
-          />
-          <View style={styles.modalContent} pointerEvents="box-none">
-            <ModernDatePicker
-              onHaptic={playPickerHaptic}
-              mode="time"
-              value={timeValue}
-              onChange={setTimeValue}
-              onSelect={(time) => {
-                setTimeValue(time);
-                setActivePicker(null);
-              }}
-              is24Hour={true}
-              minuteInterval={1}
-              theme={{ preset: "light" }}
-            />
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal for DateTime Picker */}
-      <Modal
-        visible={activePicker === "datetime"}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setActivePicker(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setActivePicker(null)}
-          />
-          <View style={styles.modalContent} pointerEvents="box-none">
-            <ModernDatePicker
-              onHaptic={playPickerHaptic}
-              mode="datetime"
-              value={datetimeValue}
-              onChange={setDatetimeValue}
-              onSelect={(datetime) => {
-                setDatetimeValue(datetime);
-                setActivePicker(null);
-              }}
-              is24Hour={false}
-              minuteInterval={15}
-              minDate={new Date()} // Test: only allow today and times after current time
-              theme={{
-                preset: "dark",
-                palette: {
-                  primary: "#1f2937",
-                  secondary: "#ffffff",
-                  accent: "#f59e0b",
-                },
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal for Age Picker */}
-      <Modal
-        visible={activePicker === "age"}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setActivePicker(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setActivePicker(null)}
-          />
-          <View style={styles.modalContent} pointerEvents="box-none">
-            <ModernDatePicker
-              onHaptic={playPickerHaptic}
-              mode="date"
-              value={ageValue}
-              onChange={setAgeValue}
-              onSelect={(date) => {
-                setAgeValue(date);
-                setActivePicker(null);
-              }}
-              minAge={18}
-              maxAge={65}
-              theme={{
-                preset: "light",
-                palette: {
-                  primary: "#ffffff",
-                  secondary: "#000000",
-                  accent: "#8b5cf6",
-                },
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal for Business Hours Picker */}
-      <Modal
-        visible={activePicker === "business"}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setActivePicker(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setActivePicker(null)}
-          />
-          <View style={styles.modalContent} pointerEvents="box-none">
-            <ModernDatePicker
-              onHaptic={playPickerHaptic}
-              mode="time"
-              value={businessHoursValue}
-              onChange={setBusinessHoursValue}
-              onSelect={(time) => {
-                setBusinessHoursValue(time);
-                setActivePicker(null);
-              }}
-              is24Hour={false}
-              minuteInterval={15}
-              minTime={{ hour: 9, minute: 0 }}
-              maxTime={{ hour: 17, minute: 0 }}
-              theme={{
-                preset: "light",
-                palette: {
-                  primary: "#ffffff",
-                  secondary: "#8228acff",
-                  accent: "#ef4444",
-                },
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
+      </PickerModal>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#f9fafb",
-  },
   content: {
-    padding: 20,
     width: "100%",
-    maxWidth: 640,
+    maxWidth: 580,
     alignSelf: "center",
-    alignItems: "center",
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 28,
+    gap: 14,
   },
-  section: {
-    alignItems: "center",
-    marginBottom: 40,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#111827",
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: "#6b7280",
-    textAlign: "center",
-  },
-  pickerSection: {
-    width: "100%",
-    backgroundColor: "#ffffff",
-    padding: 20,
-    marginBottom: 20,
-    borderRadius: 12,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#111827",
-    marginBottom: 8,
-  },
-  value: {
-    fontSize: 14,
-    color: "#6b7280",
-    marginBottom: 16,
-  },
-  pickerContainer: {
-    marginTop: 20,
-    alignItems: "center",
-  },
-  modalOverlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-  },
-  modalContent: {
-    backgroundColor: "transparent",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-  },
+  hero: { backgroundColor: "#122e29", borderRadius: 24, padding: 20, gap: 8 },
+  title: { color: "#f4fbf7", fontSize: 38, fontWeight: "700", letterSpacing: -1.4 },
+  subtitle: { color: "#c7ded4", fontSize: 15, lineHeight: 21 },
+  heroActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 8 },
+  calendarHeading: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 },
+  selection: { color: "#206653", fontSize: 15, fontWeight: "600", alignSelf: "center" },
+  picker: { alignSelf: "center", maxWidth: "100%" },
+  timeSummary: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center" },
+  time: { color: "#142b26", fontSize: 28, fontWeight: "700", fontVariant: ["tabular-nums"] },
 });
 
 function Root() {
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" />
+      <SafeAreaView style={galleryStyles.screen}>
         <App />
       </SafeAreaView>
     </SafeAreaProvider>

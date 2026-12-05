@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  Button,
   ScrollView,
   Text,
   View,
@@ -10,10 +9,10 @@ import { playPickerHaptic } from "./haptics";
 import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
 
 import { AppointmentForm, LocalizedCalendar, NativeComparison } from "./GalleryScenarios";
-import { Choice, PickerModal, SelectedValue, styles } from "./GalleryUI";
+import { Button, Choice, demoTheme, PickerModal, SelectedValue, styles } from "./GalleryUI";
 
 const themes = {
-  Light: { preset: "light" },
+  Light: demoTheme,
   Dark: { preset: "dark" },
   Plum: {
     preset: "light",
@@ -149,10 +148,10 @@ export default function PickerGallery({ onBack }) {
   return (
     <>
       <View style={styles.toolbar}>
-        <Button title="Back to demo" onPress={onBack} />
+        <Button title="‹ Back to demo" onPress={onBack} variant="quiet" />
       </View>
       <ScrollView style={styles.screen} contentContainerStyle={styles.gallery} nestedScrollEnabled>
-        <Text style={styles.title} accessibilityRole="header">Modern Date Picker</Text>
+        <Text style={styles.title} accessibilityRole="header">Picker gallery</Text>
         <Text style={styles.heading} accessibilityRole="header">Picker theme</Text>
         <View style={styles.themeOptions}>
           {Object.keys(themes).map((name) => (
