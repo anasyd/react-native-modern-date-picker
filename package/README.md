@@ -118,6 +118,12 @@ npm run start:example
 
 See [contributing and releases](https://github.com/anasyd/react-native-modern-date-picker/blob/main/CONTRIBUTING.md) and the [changelog](https://github.com/anasyd/react-native-modern-date-picker/blob/main/package/CHANGELOG.md).
 
+## Other React Native pickers
+
+System-style date and time controls are available from [React Native Community DateTimePicker](https://github.com/react-native-datetimepicker/datetimepicker), [Expo UI](https://docs.expo.dev/versions/latest/sdk/ui/drop-in-replacements/datetimepicker/), and [React Native Date Picker](https://github.com/henninghall/react-native-date-picker).
+
+For calendars and date ranges, see [React Native Calendars](https://github.com/wix/react-native-calendars), [React Native UI DatePicker](https://github.com/farhoudshapouran/react-native-ui-datepicker), [React Native Paper Dates](https://web-ridge.github.io/react-native-paper-dates/), and [Flash Calendar](https://marceloprado.github.io/flash-calendar/).
+
 ## License
 
 [MIT](https://github.com/anasyd/react-native-modern-date-picker/blob/main/LICENSE)
