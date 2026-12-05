@@ -1,3 +1,4 @@
+const { mockAnimated } = require("./support/mock-animated.cjs");
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { createRequire } = require("node:module");
@@ -49,6 +50,8 @@ const native = {
   View: "View",
   useWindowDimensions: () => ({ fontScale, height: 800 }),
 };
+
+native.Animated = mockAnimated(native.ScrollView);
 
 const filename = resolve(__dirname, "../dist/index.js");
 const load = runInThisContext(`(function (require, exports) { ${readFileSync(filename, "utf8")}\n})`, { filename });

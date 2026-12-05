@@ -21,6 +21,7 @@
 
 import React, { useEffect, useMemo, useRef, useState, useContext } from "react";
 import {
+  Animated,
   Platform,
   StyleProp,
   StyleSheet,
@@ -533,6 +534,19 @@ function TimeWheel({
   const lastIndex = useRef(selectedIndex);
   const interaction = useRef(createWheelInteraction()).current;
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const [scrollOffset] = useState(() => new Animated.Value(selectedOffset));
+  const rowProfiles = useMemo(() => Array.from({ length: options.length }, (_, index) => {
+    const inputRange = [-3, -2, -1, 0, 1, 2, 3].map((offset) => (index + offset) * rowHeight);
+    const project = (outputRange: number[]) =>
+      scrollOffset.interpolate({ inputRange, outputRange, extrapolate: "clamp" });
+    return {
+      opacity: project([0.32, 0.65, 0.9, 1, 0.9, 0.65, 0.32]),
+      transform: [
+        { translateY: project([-0.72, -0.38, -0.08, 0, 0.08, 0.38, 0.72].map((factor) => rowHeight * factor)) },
+        { scaleY: project([0.24, 0.56, 0.85, 1, 0.85, 0.56, 0.24]) },
+      ],
+    };
+  }), [options.length, rowHeight, scrollOffset]);
 
   useEffect(() => {
     // Selection updates from a drag can render after a newer native scroll event.
@@ -540,9 +554,10 @@ function TimeWheel({
     if (lastIndex.current !== selectedIndex || lastOffset.current !== selectedOffset) {
       lastOffset.current = selectedOffset;
       lastIndex.current = selectedIndex;
+      scrollOffset.setValue(selectedOffset);
       scrollRef.current?.scrollTo({ y: selectedOffset, animated: false });
     }
-  }, [interaction, selectedOffset, selectedIndex]);
+  }, [interaction, scrollOffset, selectedOffset, selectedIndex]);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const index = getWheelIndex(event.nativeEvent.contentOffset.y, options.length, rowHeight);
@@ -552,9 +567,18 @@ function TimeWheel({
       onSelect(options[index]);
     }
   };
+  const scrollListener = useRef(handleScroll);
+  useEffect(() => { scrollListener.current = handleScroll; });
+  const animatedScroll = useMemo(() => Animated.event(
+    [{ nativeEvent: { contentOffset: { y: scrollOffset } } }],
+    {
+      useNativeDriver: true,
+      listener: (event) => scrollListener.current(event as NativeSyntheticEvent<NativeScrollEvent>),
+    }
+  ), [scrollOffset]);
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       ref={scrollRef}
       style={style}
       accessible
@@ -589,23 +613,25 @@ function TimeWheel({
         handleScroll(event);
         interaction.reset();
       }}
-      onScroll={handleScroll}
+      onScroll={animatedScroll}
       nestedScrollEnabled
     >
-      {options.map((option) => (
+      {options.map((option, index) => (
         <View key={option} style={[styles.timeItem, { height: rowHeight }]}>
-          <Text
+          <Animated.Text
             style={{
               color: option === selected ? theme.colors.foreground : theme.colors.mutedForeground,
               fontSize: (option === selected ? 32 : 20) * labelScale,
-              fontWeight: option === selected ? "700" : "400",
+              fontWeight: option === selected ? "600" : "400",
+              fontVariant: ["tabular-nums"],
+              ...rowProfiles[index],
             }}
           >
             {labelFor(option)}
-          </Text>
+          </Animated.Text>
         </View>
       ))}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
@@ -1296,7 +1322,8 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     const rowHeight = Math.round(rowSize * scale) / scale;
     const labelScale = numericBandHeight === undefined
       ? 1
-      : Math.min(1, numericBandHeight / (40 * textScale));
+      : Math.min(1, numericBandHeight / (48 * textScale));
+    const columnWidth = Math.max(48, 64 * labelScale) * textScale;
     const hour = selectedHour;
     const minute = selectedMinute;
     const { hours, minutes, periods } = getTimeWheelOptions(timeSlots, selectedTime, is24Hour);
@@ -1326,7 +1353,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
               ]}
             />
           </View>
-          <View style={[styles.timeColumn, styleSlots?.timeColumn]}>
+          <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
             <TimeWheel
               key={hours.join(",")}
               options={hours}
@@ -1347,7 +1374,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           <View style={styles.timeSeparator}>
             <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground, fontSize: 36 * labelScale }]}>:</Text>
           </View>
-          <View style={[styles.timeColumn, styleSlots?.timeColumn]}>
+          <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
             <TimeWheel
               key={minutes.join(",")}
               options={minutes}
@@ -1363,7 +1390,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             />
           </View>
           {!is24Hour && (
-            <View style={[styles.ampmColumn, styleSlots?.timeColumn]}>
+            <View style={[styles.ampmColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
               <TimeWheel
                 key={periods.join(",")}
                 options={periods}

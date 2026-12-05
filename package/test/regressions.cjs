@@ -1,3 +1,4 @@
+const { mockAnimated } = require("./support/mock-animated.cjs");
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
@@ -18,6 +19,7 @@ function load(viewMode, { nativeRTL = false, stateUpdates = [] } = {}) {
     useEffect: (fn) => effects.push(fn),
   };
   const native = {
+    Animated: mockAnimated("ScrollView"),
     useWindowDimensions: () => ({ height: 800, fontScale: 1 }),
     ScrollView: 'ScrollView',
     I18nManager: { isRTL: nativeRTL },

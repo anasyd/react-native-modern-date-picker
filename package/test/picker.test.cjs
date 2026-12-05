@@ -1,3 +1,4 @@
+const { mockAnimated } = require("./support/mock-animated.cjs");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const React = require("react");
@@ -11,6 +12,7 @@ const { runInThisContext } = require("node:vm");
 const filename = require.resolve("../dist/index.js");
 const requireBuilt = createRequire(filename);
 const native = {
+  Animated: mockAnimated("ScrollView"),
   AccessibilityInfo: {
     isReduceMotionEnabled: () => new Promise(() => {}),
     addEventListener: () => ({ remove() {} }),

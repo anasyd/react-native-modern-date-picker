@@ -1,3 +1,4 @@
+const { mockAnimated } = require("./support/mock-animated.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { test } = require("node:test");
@@ -11,9 +12,9 @@ function renderPicker(props = {}, { platform = "ios", scale = 1 } = {}) {
   const stateUpdates = [];
   const exports = {};
   const native = {
+    Animated: mockAnimated("ScrollView"),
     I18nManager: { isRTL: false },
     useWindowDimensions: () => ({ height: 320, fontScale: 1, scale }),
-    Animated: { Value: class {}, View: "AnimatedView" },
     FlatList: "FlatList",
     Modal: "Modal",
     Platform: { OS: platform, select: (options) => options[platform] ?? options.default },
@@ -156,9 +157,15 @@ test("a thin selection band compacts Android rows and recalculates snap position
   assert.equal(style(band).borderRadius, 12);
   const texts = findAll(thin.tree, (node) => node.type === "Text");
   const sizes = texts.map((node) => style(node).fontSize);
-  assert.ok(sizes.includes(19.2)); // Selected row.
-  assert.ok(sizes.includes(12)); // Neighboring rows.
-  assert.equal(style(texts.find((node) => node.props.children === ":")).fontSize, 36 * 0.6);
+  assert.ok(sizes.includes(16)); // Selected row.
+  assert.ok(sizes.includes(10)); // Neighboring rows.
+  assert.equal(style(texts.find((node) => node.props.children === ":")).fontSize, 18);
+  const selected = texts.find((node) => node.props.children === "05");
+  const [position, curvature] = style(selected).transform;
+  assert.equal(position.translateY.outputRange[3], 0);
+  assert.equal(curvature.scaleY.outputRange[3], 1);
+  assert.ok(curvature.scaleY.outputRange[0] < curvature.scaleY.outputRange[2]);
+  assert.ok(curvature.scaleY.outputRange[6] < curvature.scaleY.outputRange[4]);
 
   const isWheel = (node) => node.props.accessibilityRole === "adjustable";
   const baselineWheels = findAll(baseline.tree, isWheel);
