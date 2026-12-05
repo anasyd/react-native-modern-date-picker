@@ -1,5 +1,6 @@
 name: Bug report
 description: Report a reproducible problem with the picker or package.
+labels: [bug]
 body:
   - type: input
     id: versions
@@ -23,12 +24,18 @@ body:
     id: reproduction
     attributes:
       label: Steps and minimal example
-      description: Include the picker props, device or simulator, and locale or timezone if relevant.
+      description: Share the smallest picker example and steps that reproduce the problem. Include the device or simulator, OS version, and locale or timezone if relevant.
     validations:
       required: true
   - type: textarea
-    id: behavior
+    id: expected
     attributes:
-      label: Expected and actual behavior
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
     validations:
       required: true

@@ -17,6 +17,20 @@ on Node.js 24. It validates the contents and 40 KiB size limit of the npm
 tarball, installs it into the Expo example, typechecks the public TypeScript API,
 and exports iOS and Android bundles.
 
+## Issue triage and review
+
+The bug and feature forms apply `bug` and `enhancement`, respectively.
+When you need more details, ask the reporter a specific question in a comment
+and apply `needs info`. After 30 days of inactivity, the daily workflow posts
+a reminder, adds `reminder sent`, and leaves the issue open. When the reporter
+replies, review their answer and remove both triage labels if present. If you
+need another detail, ask for it and reapply `needs info`.
+
+Maintainers can also run **Follow up on issues awaiting information** from
+the Actions tab. Each run creates any missing triage labels.
+GitHub requests review from @anasyd when another contributor opens a pull
+request ready for review or marks a draft ready.
+
 ## Changes that need tests
 
 Add regression coverage for behavior changes. Submit pull requests against
