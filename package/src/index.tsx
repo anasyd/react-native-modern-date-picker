@@ -249,7 +249,7 @@ export function createTheme(input: CreateThemeInput = {}): Theme {
   const out: Theme = {
     ...resolved,
     ...overrides,
-    colors: { ...resolved.colors, ...(overrides.colors ?? {}) },
+    colors: { ...resolved.colors, ...overrides.colors },
   };
 
   return out;
@@ -262,7 +262,7 @@ export function extendTheme(
   return {
     ...base,
     ...overrides,
-    colors: { ...base.colors, ...(overrides.colors ?? {}) },
+    colors: { ...base.colors, ...overrides.colors },
   };
 }
 
