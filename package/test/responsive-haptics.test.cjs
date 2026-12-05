@@ -68,13 +68,27 @@ test("short calendar sheets shrink the scrollable body below the header", () => 
 });
 
 test("compact calendars reduce padding and respect the available body height", () => {
-  const { tree } = renderPicker({ compact: true, minBodyHeight: 500, bodyStyle: { opacity: 0.8 } });
+  const { tree } = renderPicker({ compact: true, minBodyHeight: 500, styleSlots: { body: { opacity: 0.8 } } });
   const [header, , body] = React.Children.toArray(tree.props.children);
   assert.equal(style(header).paddingHorizontal, 6);
   assert.equal(style(body).height, 180);
   assert.equal(style(body).opacity, 0.8);
   const capped = renderPicker({ maxBodyHeight: 120 });
   assert.equal(style(React.Children.toArray(capped.tree.props.children)[2]).height, 120);
+});
+
+test("time styling applies to the band, columns, and confirmation action", () => {
+  const { tree } = renderPicker({
+    mode: "time",
+    styleSlots: {
+      selectionBand: { backgroundColor: "red" },
+      timeColumn: { opacity: 0.8 },
+      action: { borderWidth: 2 },
+    },
+  });
+  assert.equal(findAll(tree, (node) => style(node).backgroundColor === "red").length, 1);
+  assert.equal(findAll(tree, (node) => style(node).opacity === 0.8).length, 2);
+  assert.equal(style(findAll(tree, (node) => node.props.accessibilityLabel === "Done")[0]).borderWidth, 2);
 });
 
 test("narrow calendars fit the labels and markers within flexible day columns", () => {
