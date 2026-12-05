@@ -506,10 +506,12 @@ function TimeWheel({
   style,
   label,
   rowHeight,
+  labelScale,
   reduceMotion,
 }: {
   label: string;
   rowHeight: number;
+  labelScale: number;
   reduceMotion: boolean;
   options: number[];
   selected: number;
@@ -595,7 +597,7 @@ function TimeWheel({
           <Text
             style={{
               color: option === selected ? theme.colors.foreground : theme.colors.mutedForeground,
-              fontSize: option === selected ? 32 : 20,
+              fontSize: (option === selected ? 32 : 20) * labelScale,
               fontWeight: option === selected ? "700" : "400",
               opacity: option === selected ? 1 : 0.4,
             }}
@@ -1282,7 +1284,13 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
       );
     }
 
-    const rowHeight = Math.round(TIME_ROW_HEIGHT * Math.max(1, fontScale) * scale) / scale;
+    const textScale = Math.max(1, fontScale);
+    const rowHeight = Math.round(TIME_ROW_HEIGHT * textScale * scale) / scale;
+    const bandStyle = styleSlots?.selectionBand;
+    const bandHeight = bandStyle ? StyleSheet.flatten(bandStyle)?.height : undefined;
+    const labelScale = typeof bandHeight === "number" && bandHeight > 0 && Number.isFinite(bandHeight)
+      ? Math.min(1, bandHeight / (40 * textScale))
+      : 1;
     const hour = selectedHour;
     const minute = selectedMinute;
     const { hours, minutes, periods } = getTimeWheelOptions(timeSlots, selectedTime, is24Hour);
@@ -1308,7 +1316,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                   borderRadius: rowHeight / 2,
                   height: rowHeight,
                 },
-                styleSlots?.selectionBand,
+                bandStyle,
               ]}
             />
           </View>
@@ -1318,6 +1326,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
               options={hours}
               label={a11y.hours}
               rowHeight={rowHeight}
+              labelScale={labelScale}
               reduceMotion={reduceMotion || !wheelMomentum}
               selected={hour}
               theme={THEME}
@@ -1330,7 +1339,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             />
           </View>
           <View style={styles.timeSeparator}>
-            <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground }]}>:</Text>
+            <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground, fontSize: 36 * labelScale }]}>:</Text>
           </View>
           <View style={[styles.timeColumn, styleSlots?.timeColumn]}>
             <TimeWheel
@@ -1338,6 +1347,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
               options={minutes}
               label={a11y.minutes}
               rowHeight={rowHeight}
+              labelScale={labelScale}
               reduceMotion={reduceMotion || !wheelMomentum}
               selected={minute}
               theme={THEME}
@@ -1353,6 +1363,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 options={periods}
                 label={a11y.period}
                 rowHeight={rowHeight}
+                labelScale={labelScale}
                 reduceMotion={reduceMotion || !wheelMomentum}
                 selected={Math.floor(hour / 12)}
                 theme={THEME}
@@ -1549,7 +1560,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
   },
   timeSeparatorText: {
-    fontSize: 36,
     fontWeight: "200",
   },
   ampmColumn: {

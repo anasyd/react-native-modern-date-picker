@@ -19,7 +19,11 @@ function renderPicker(props = {}, { platform = "ios", scale = 1 } = {}) {
     Platform: { OS: platform, select: (options) => options[platform] ?? options.default },
     Pressable: "Pressable",
     ScrollView: "ScrollView",
-    StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
+    StyleSheet: {
+      create: (styles) => styles,
+      flatten: (styles) => Object.assign({}, ...[styles].flat(Infinity)),
+      hairlineWidth: 1,
+    },
     Text: "Text",
     TouchableOpacity: "TouchableOpacity",
     View: "View",
@@ -138,6 +142,32 @@ test("Android wheels preserve momentum and snap the last minute to a physical pi
   minute.props.onMomentumScrollBegin();
   minute.props.onMomentumScrollEnd(lastRow);
   assert.equal(stateUpdates.at(-1).getMinutes(), 59);
+});
+
+test("a thin selection band does not change Android wheel geometry", () => {
+  const device = { platform: "android", scale: 2.8125 };
+  const baseline = renderPicker({ mode: "time" }, device);
+  const thin = renderPicker({
+    mode: "time",
+    styleSlots: { selectionBand: { height: 24, borderRadius: 12 } },
+  }, device);
+  const [band] = findAll(thin.tree, (node) => style(node).width === "80%");
+  assert.equal(style(band).height, 24);
+  assert.equal(style(band).borderRadius, 12);
+  const texts = findAll(thin.tree, (node) => node.type === "Text");
+  const sizes = texts.map((node) => style(node).fontSize);
+  assert.ok(sizes.includes(19.2)); // Selected row.
+  assert.ok(sizes.includes(12)); // Neighboring rows.
+  assert.equal(style(texts.find((node) => node.props.children === ":")).fontSize, 36 * 0.6);
+
+  const isWheel = (node) => node.props.accessibilityRole === "adjustable";
+  const baselineWheels = findAll(baseline.tree, isWheel);
+  for (const [index, wheel] of findAll(thin.tree, isWheel).entries()) {
+    const original = baselineWheels[index];
+    assert.deepEqual(Array.from(wheel.props.snapToOffsets), Array.from(original.props.snapToOffsets));
+    assert.equal(wheel.props.contentContainerStyle.paddingVertical, original.props.contentContainerStyle.paddingVertical);
+    assert.deepEqual(style(wheel), style(original));
+  }
 });
 
 test("hour, minute and period wheels ignore programmatic scrolls and repeated native events", () => {
