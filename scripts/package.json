@@ -1,0 +1,10 @@
+{
+  "name": "react-native-modern-date-picker-ci",
+  "private": true,
+  "scripts": {
+    "lint": "cd .. && oxlint --deny correctness --warn no-unused-vars --warn no-useless-fallback-in-spread package/src package/test example scripts"
+  },
+  "devDependencies": {
+    "oxlint": "1.96.0"
+  }
+}
