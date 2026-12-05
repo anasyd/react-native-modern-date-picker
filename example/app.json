@@ -12,6 +12,7 @@
       "enabled": false
     },
     "ios": {
+      "bundleIdentifier": "com.anasyd.rnmoderndatepickerexample",
       "supportsTablet": true
     },
     "android": {

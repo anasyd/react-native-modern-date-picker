@@ -1,0 +1,29 @@
+appId: com.anasyd.rnmoderndatepickerexample
+name: Cancel and confirm a time change
+---
+- launchApp:
+    clearState: true
+- tapOn: "Open time wheel"
+- assertVisible: "Select Time"
+- swipe:
+    start: 59%, 55%
+    end: 59%, 48%
+    duration: 700
+- tapOn: "Cancel"
+- scrollUntilVisible:
+    element:
+      text: "14:30"
+    direction: DOWN
+- assertVisible: "14:30"
+- tapOn: "Change time"
+- assertVisible: "Select Time"
+- swipe:
+    start: 59%, 55%
+    end: 59%, 48%
+    duration: 700
+- tapOn: "Done"
+- scrollUntilVisible:
+    element:
+      text: "14:(?!30)[0-5][0-9]"
+    direction: DOWN
+- assertNotVisible: "Select Time"

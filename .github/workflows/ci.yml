@@ -11,12 +11,52 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+      - name: Lint workflows
+        run: bash scripts/lint-workflows.sh
+      - name: Lint package, example, and CI scripts
+        run: |
+          npm ci --prefix scripts
+          npm --prefix scripts run lint
+
+  tests:
+    name: Package tests (${{ matrix.timezone }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        timezone: [UTC, America/New_York, Australia/Lord_Howe]
+    env:
+      TZ: ${{ matrix.timezone }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package/package-lock.json
+      - run: npm ci --prefix package
+      - run: npm test
+
+  package:
+    name: Package and Expo consumer
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,27 +68,7 @@ jobs:
           cache-dependency-path: |
             package/package-lock.json
             example/package-lock.json
-            scripts/package-lock.json
-      - name: Lint workflows
-        run: bash scripts/lint-workflows.sh
-      - name: Lint package, example, and CI scripts
-        run: |
-          npm ci --prefix scripts
-          npm --prefix scripts run lint
-      - name: Install package dependencies
-        run: npm ci --prefix package
-      - name: Build and run package tests in UTC
-        run: npm test
-        env:
-          TZ: UTC
-      - name: Run package tests in DST-observing timezones
-        working-directory: package
-        run: |
-          for timezone in America/New_York Australia/Lord_Howe; do
-            echo "::group::Tests in $timezone"
-            TZ="$timezone" node --test test/*.cjs
-            echo "::endgroup::"
-          done
+      - run: npm ci --prefix package
       - name: Pack and validate release artifact
         run: |
           consumer="$RUNNER_TEMP/date-picker-consumer"
@@ -75,3 +95,156 @@ jobs:
           name: npm-tarball
           path: ${{ runner.temp }}/date-picker-consumer/package/*.tgz
           if-no-files-found: error
+
+  compatibility:
+    name: React Native ${{ matrix.rn }} consumer
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rn: '0.72.17'
+            react: '18.2.0'
+            react-types: '18.2.79'
+            config: '0.72.12'
+            preset: 'metro-react-native-babel-preset@0.76.9'
+            rn-types: '@types/react-native@0.72.8'
+          - rn: '0.81.6'
+            react: '19.1.4'
+            react-types: '19.1.4'
+            config: '0.81.6'
+            preset: '@react-native/babel-preset@0.81.6'
+            rn-types: ''
+          - rn: '0.88.1'
+            react: '19.3.1'
+            react-types: '19.3.3'
+            config: '0.88.1'
+            preset: '@react-native/babel-preset@0.88.1'
+            rn-types: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package/package-lock.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/picker-artifact
+      - name: Build a bare Metro consumer for iOS and Android
+        env:
+          RN_VERSION: ${{ matrix.rn }}
+          REACT_VERSION: ${{ matrix.react }}
+          REACT_TYPES: ${{ matrix.react-types }}
+          METRO_CONFIG_VERSION: ${{ matrix.config }}
+          BABEL_PRESET: ${{ matrix.preset }}
+          RN_TYPES: ${{ matrix.rn-types }}
+        run: bash scripts/check-rn-compat.sh "$RUNNER_TEMP"/picker-artifact/*.tgz
+
+  native-android:
+    name: Native interactions (Android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EXPO_PUBLIC_PICKER_E2E: '1'
+      MAESTRO_CLI_NO_ANALYTICS: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: example/package-lock.json
+      - uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520 # v5.4.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash scripts/install-maestro.sh
+      - run: npm ci --prefix example
+      - name: Build Android test app
+        working-directory: example
+        run: |
+          npx --no-install expo prebuild --platform android --no-install
+          cd android
+          ./gradlew --no-daemon :app:assembleRelease -PreactNativeArchitectures=x86_64
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run picker flows on an Android emulator
+        uses: reactivecircus/android-emulator-runner@e89f39f1abbbd05b1113a29cf4db69e7540cae5a # v2.37.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            mkdir -p build-reports
+            adb install example/android/app/build/outputs/apk/release/app-release.apk
+            maestro test --format junit --output build-reports/junit.xml --debug-output build-reports/debug example/.maestro
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: native-android-results
+          path: build-reports/
+
+  native-ios:
+    name: Native interactions (iOS)
+    runs-on: macos-26
+    timeout-minutes: 55
+    env:
+      EXPO_PUBLIC_PICKER_E2E: '1'
+      MAESTRO_CLI_NO_ANALYTICS: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: example/package-lock.json
+      - uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520 # v5.4.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash scripts/install-maestro.sh
+      - run: npm ci --prefix example
+      - name: Build iOS simulator test app
+        working-directory: example
+        run: |
+          npx --no-install expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+          workspace=( *.xcworkspace )
+          xcodebuild -workspace "${workspace[0]}" -scheme "${workspace[0]%.xcworkspace}" \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/picker-ios" CODE_SIGNING_ALLOWED=NO build
+      - name: Run picker flows on an iOS simulator
+        run: |
+          simulator=$(xcrun simctl list devices booted --json | jq -r '[.devices[][] | select(.isAvailable and .name == "iPhone 17 Pro")] | first | .udid // empty')
+          if [[ -z "$simulator" ]]; then
+            simulator=$(xcrun simctl list devices available --json | jq -r '
+              [.devices | to_entries[] | select(.key | contains("iOS")) | .value[] |
+              select(.isAvailable and .name == "iPhone 17 Pro")] | last | .udid // empty')
+            test -n "$simulator"
+            xcrun simctl boot "$simulator"
+          fi
+          xcrun simctl bootstatus "$simulator" -b
+          xcrun simctl install "$simulator" "$RUNNER_TEMP"/picker-ios/Build/Products/Release-iphonesimulator/*.app
+          mkdir -p build-reports
+          maestro --device "$simulator" test --format junit --output build-reports/junit.xml --debug-output build-reports/debug example/.maestro
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: native-ios-results
+          path: build-reports/
