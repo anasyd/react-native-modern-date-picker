@@ -90,8 +90,12 @@ export default function StayDates() {
 | `rangeValue`, `onRangeChange` | Read and update the range as `{ start, end }`, with nullable endpoints. |
 | `onChange`, `onSelect` | Date selection and time confirmation call both in that order. Range completion calls `onRangeChange` before `onSelect`. |
 | `minDate`, `maxDate`, `minAge`, `maxAge` | Inclusive calendar limits. Age limits use completed years and treat March 1 as the birthday for February 29 births in non-leap years. |
+| `disabledDate`, `disabledTime` | Return `true` to block a local day or time slot. Date rules apply to both range endpoints. |
 | `minTime`, `maxTime`, `minuteInterval`, `is24Hour` | Inclusive time limits with `{ hour, minute }` bounds. Defaults are one-minute steps and 24-hour labels. |
 | `locale`, `firstDayOfWeek`, `weekStartsOn`, `showOutsideDays` | Configure locale, week start, and adjacent-month visibility. `firstDayOfWeek` takes precedence over the alias. |
+| `initialView`, `onMonthChange` | Choose the initial supported view. Month changes report the first local day of the displayed month. |
+| `renderDay`, `renderHeader` | Replace day content or the header. Both receive default content. Day content keeps the built-in button behavior. |
+| `labels`, `accessibilityLabels` | Override visible text and screen-reader labels. |
 | `theme`, `style`, `testID` | Configure theme tokens, container styles, and a test selector. |
 | `compact`, `minBodyHeight`, `maxBodyHeight` | Use narrower padding and a shorter default body, or set the body height limits in points. The minimum is capped by the available window height. |
 | `styleSlots` | Override the body, header, calendar, day, range day, time column, selection band, or action styles. |
