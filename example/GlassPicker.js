@@ -81,7 +81,7 @@ export default function GlassPicker() {
 
 const local = StyleSheet.create({
   surface: { width: "100%", maxWidth: 400, alignSelf: "center", borderRadius: 20, overflow: "hidden" },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "#d9ece4" },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "#d9ece4" },
   wash: { position: "absolute", width: "65%", height: "175%", right: "-17%", top: "-20%", borderRadius: 140, backgroundColor: "#c6d9ee", transform: [{ rotate: "32deg" }] },
-  material: { ...StyleSheet.absoluteFillObject, borderRadius: 20, overflow: "hidden" },
+  material: { ...StyleSheet.absoluteFill, borderRadius: 20, overflow: "hidden" },
 });
