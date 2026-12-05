@@ -24,6 +24,21 @@ Add regression coverage for behavior changes. Submit pull requests against
 layout, accessibility, or haptics, include the devices and OS versions used
 for native checks.
 
+## CI checks
+
+GitHub runs lint, the package suite in three timezones, npm package and Expo
+consumer verification, bare React Native compatibility checks, and native
+interaction tests as separate jobs. The compatibility matrix installs the
+packed library and checks TypeScript and Metro bundles with React Native
+0.72, 0.81, and 0.88. The native jobs run the example on an Android emulator
+and an iPhone simulator. They cover range selection and clearing, plus time
+adjustment, cancel, and confirmation.
+
+To run the same Maestro flows locally, build the example with
+`EXPO_PUBLIC_PICKER_E2E=1`, install it on a running emulator or simulator,
+then run `maestro test example/.maestro` from the repository root.
+The flag gives the example a fixed initial date and locale.
+
 ## Native smoke tests
 
 Run the same scenarios on iOS and Android and record the device, OS, React

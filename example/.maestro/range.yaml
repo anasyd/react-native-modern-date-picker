@@ -1,0 +1,13 @@
+appId: com.anasyd.rnmoderndatepickerexample
+name: Select and clear a date range
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Jan 15"
+- tapOn: "Date range"
+- assertVisible: "Select a start date"
+- tapOn: "Thursday, January 15, 2026"
+- tapOn: "Saturday, January 17, 2026"
+- assertVisible: "Jan 15 – Jan 17"
+- tapOn: "Clear( range)?"
+- assertVisible: "Select a start date"

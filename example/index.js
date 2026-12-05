@@ -8,6 +8,8 @@ import { Button, Choice, demoTheme, PickerModal, styles as galleryStyles } from 
 import PickerGallery from "./PickerGallery";
 import { playPickerHaptic } from "./haptics";
 
+const e2e = process.env.EXPO_PUBLIC_PICKER_E2E === "1";
+const demoLocale = e2e ? "en-US" : undefined;
 const dateFormat = { month: "short", day: "numeric" };
 const timeFormat = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const timeTheme = {
@@ -29,11 +31,11 @@ function App() {
   const [showGallery, setShowGallery] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
   const [isRange, setIsRange] = useState(false);
-  const [date, setDate] = useState(() => new Date());
+  const [date, setDate] = useState(() => e2e ? new Date(2026, 0, 15) : new Date());
   const [time, setTime] = useState(initialTime);
   const [range, setRange] = useState({ start: null, end: null });
   const closeTime = () => setTimeOpen(false);
-  const formatDate = (day) => day.toLocaleDateString(undefined, dateFormat);
+  const formatDate = (day) => day.toLocaleDateString(demoLocale, dateFormat);
   const selection = isRange
     ? [range.start, range.end].filter(Boolean).map(formatDate).join(" – ") || "Select a start date"
     : formatDate(date);
@@ -62,6 +64,7 @@ function App() {
           <Choice label="Date range" checked={isRange} onPress={() => setIsRange(true)} />
         </View>
         <ModernDatePicker
+          locale={demoLocale}
           range={isRange}
           value={date}
           rangeValue={range}
@@ -77,13 +80,14 @@ function App() {
         <View>
           <Text style={galleryStyles.detail}>Selected time</Text>
           <Text style={styles.time} accessibilityLiveRegion="polite">
-            {time.toLocaleTimeString(undefined, timeFormat)}
+            {time.toLocaleTimeString(demoLocale, timeFormat)}
           </Text>
         </View>
         <Button title="Change time" onPress={() => setTimeOpen(true)} />
       </View>
       <PickerModal open={timeOpen} close={closeTime}>
         <ModernDatePicker
+          locale={demoLocale}
           mode="time"
           value={time}
           onChange={setTime}
