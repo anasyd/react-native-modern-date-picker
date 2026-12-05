@@ -128,7 +128,7 @@ const scroll = (index) => ({ nativeEvent: { contentOffset: { y: index * 60 } } }
 test("Android wheels preserve momentum and snap the last minute to a physical pixel", () => {
   const scale = 2.8125;
   const { tree, stateUpdates } = renderPicker({ mode: "time" }, { platform: "android", scale });
-  const [, minute] = findAll(tree, (node) => node.props.accessibilityRole === "adjustable");
+  const [, minute] = findAll(tree, (node) => typeof node.props.onScrollBeginDrag === "function");
   const rowPixels = Math.round(60 * scale);
   const offsets = Array.from(minute.props.snapToOffsets);
   assert.equal(minute.props.snapToInterval, undefined);
@@ -169,7 +169,7 @@ test("a thin selection band compacts Android rows and recalculates snap position
   assert.ok(curvature.scaleY.outputRange[0] < curvature.scaleY.outputRange[2]);
   assert.ok(curvature.scaleY.outputRange[6] < curvature.scaleY.outputRange[4]);
 
-  const isWheel = (node) => node.props.accessibilityRole === "adjustable";
+  const isWheel = (node) => typeof node.props.onScrollBeginDrag === "function";
   const baselineWheels = findAll(baseline.tree, isWheel);
   const rowHeight = Math.round(28 * device.scale) / device.scale;
   for (const [index, wheel] of findAll(thin.tree, isWheel).entries()) {
@@ -199,8 +199,7 @@ test("Android keeps wheel highlights and selections on the same row at different
           defaultValue: new Date(2025, 0, 1, 9, 58),
           styleSlots: { selectionBand: { height } },
         }, { platform: "android", scale, fontScale });
-        const [, minute] = findAll(tree, (node) => node.props.accessibilityLabel === "Hours" ||
-          node.props.accessibilityLabel === "Minutes");
+        const [, minute] = findAll(tree, (node) => typeof node.props.onScrollBeginDrag === "function");
         const offsets = minute.props.snapToOffsets;
         const row = offsets[1];
         const [digit] = findAll(minute, (node) => node.type === "Text" && node.props.children === "58");

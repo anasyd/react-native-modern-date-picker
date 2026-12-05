@@ -577,22 +577,27 @@ function TimeWheel({
     }
   ), [scrollOffset]);
 
-  return (
+  const accessibilityProps = {
+    accessible: true,
+    accessibilityRole: "adjustable" as const,
+    accessibilityLabel: label,
+    accessibilityValue: { text: labelFor(selected) },
+    accessibilityState: { disabled: options.length < 2 },
+    accessibilityActions: [{ name: "increment" }, { name: "decrement" }],
+    onAccessibilityAction: ({ nativeEvent }: NativeSyntheticEvent<{ actionName: string }>) => {
+      const step = nativeEvent.actionName === "increment" ? 1 : nativeEvent.actionName === "decrement" ? -1 : 0;
+      if (step === 0 || options[selectedIndex + step] === undefined) return;
+      const next = options[selectedIndex + step];
+      onSelect(next);
+      if (isAndroid) AccessibilityInfo.announceForAccessibility(`${label}, ${labelFor(next)}`);
+    },
+  };
+
+  const wheel = (
     <Animated.ScrollView
       ref={scrollRef}
       style={style}
-      accessible
-      accessibilityRole="adjustable"
-      accessibilityLabel={label}
-      accessibilityValue={{ text: labelFor(selected) }}
-      accessibilityState={{ disabled: options.length < 2 }}
-      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-      onAccessibilityAction={({ nativeEvent }) => {
-        const step = nativeEvent.actionName === "increment" ? 1 : nativeEvent.actionName === "decrement" ? -1 : 0;
-        if (step === 0) return;
-        const next = selectedIndex + step;
-        if (options[next] !== undefined) onSelect(options[next]);
-      }}
+      {...(isAndroid ? { importantForAccessibility: "no-hide-descendants" as const } : accessibilityProps)}
       contentContainerStyle={{ paddingVertical: rowHeight * 2 }}
       contentOffset={initialOffset.current}
       contentInsetAdjustmentBehavior="never"
@@ -638,6 +643,10 @@ function TimeWheel({
       ))}
     </Animated.ScrollView>
   );
+
+  // A native Android ScrollView also responds to TalkBack's scroll actions.
+  // Keep the adjustable control separate so each action changes only one slot.
+  return isAndroid ? <View style={styles.timeList} {...accessibilityProps}>{wheel}</View> : wheel;
 }
 
 const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
