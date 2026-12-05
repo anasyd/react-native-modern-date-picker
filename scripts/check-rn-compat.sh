@@ -41,7 +41,7 @@ import DatePicker from "@anasyd/react-native-modern-date-picker";
 import { props } from "./package-consumer";
 AppRegistry.registerComponent("DatePickerCompatibility", () => () => React.createElement(DatePicker, props));
 JS
-printf 'module.exports = { presets: [%s] };\n' "'${BABEL_PRESET%@*}'" > babel.config.js
+printf 'module.exports = { presets: [require.resolve("%s")] };\n' "${BABEL_PRESET%@*}" > babel.config.js
 cat > bundle.cjs <<'JS'
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
