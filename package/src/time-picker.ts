@@ -86,7 +86,7 @@ export function getWheelOffset(index: number): number {
   return index * TIME_ROW_HEIGHT;
 }
 
-export function getWheelIndex(offset: number, count: number): number {
+export function getWheelIndex(offset: number, count: number, rowHeight = TIME_ROW_HEIGHT): number {
   if (count <= 0 || !Number.isFinite(offset)) return -1;
-  return Math.max(0, Math.min(count - 1, Math.round(offset / TIME_ROW_HEIGHT)));
+  return Math.max(0, Math.min(count - 1, Math.round(offset / rowHeight)));
 }

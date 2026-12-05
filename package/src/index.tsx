@@ -520,6 +520,12 @@ function TimeWheel({
 }) {
   const selectedIndex = options.indexOf(selected);
   const selectedOffset = Math.max(0, selectedIndex) * rowHeight;
+  const isAndroid = Platform.OS === "android";
+  // Android truncates a snap interval in pixels. Absolute offsets avoid cumulative drift.
+  const snapOffsets = useMemo(
+    () => isAndroid ? options.map((_, index) => index * rowHeight) : undefined,
+    [isAndroid, options.length, rowHeight]
+  );
   const initialOffset = useRef({ x: 0, y: selectedOffset });
   const lastOffset = useRef(selectedOffset);
   const lastIndex = useRef(selectedIndex);
@@ -527,8 +533,9 @@ function TimeWheel({
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   useEffect(() => {
+    // Selection updates from a drag can render after a newer native scroll event.
+    if (interaction.isActive()) return;
     if (lastIndex.current !== selectedIndex || lastOffset.current !== selectedOffset) {
-      interaction.reset();
       lastOffset.current = selectedOffset;
       lastIndex.current = selectedIndex;
       scrollRef.current?.scrollTo({ y: selectedOffset, animated: false });
@@ -536,7 +543,7 @@ function TimeWheel({
   }, [interaction, selectedOffset, selectedIndex]);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = getWheelIndex(event.nativeEvent.contentOffset.y / rowHeight * TIME_ROW_HEIGHT, options.length);
+    const index = getWheelIndex(event.nativeEvent.contentOffset.y, options.length, rowHeight);
     if (index >= 0 && interaction.accept(index)) {
       lastIndex.current = index;
       lastOffset.current = index * rowHeight;
@@ -556,6 +563,7 @@ function TimeWheel({
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
       onAccessibilityAction={({ nativeEvent }) => {
         const step = nativeEvent.actionName === "increment" ? 1 : nativeEvent.actionName === "decrement" ? -1 : 0;
+        if (step === 0) return;
         const next = selectedIndex + step;
         if (options[next] !== undefined) onSelect(options[next]);
       }}
@@ -563,9 +571,11 @@ function TimeWheel({
       contentOffset={initialOffset.current}
       contentInsetAdjustmentBehavior="never"
       showsVerticalScrollIndicator={false}
-      snapToInterval={rowHeight}
-      snapToAlignment="start"
-      decelerationRate={reduceMotion ? 0 : "fast"}
+      snapToOffsets={snapOffsets}
+      snapToInterval={isAndroid ? undefined : rowHeight}
+      snapToAlignment={isAndroid ? undefined : "start"}
+      decelerationRate={reduceMotion ? 0 : isAndroid ? 0.99 : "fast"}
+      overScrollMode="never"
       scrollEventThrottle={16}
       onScrollBeginDrag={() => interaction.beginDrag(selectedIndex)}
       onScrollEndDrag={(event) => {
@@ -730,7 +740,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   const selectedHour = selectedTime === null ? selected.getHours() : Math.floor(selectedTime / 60);
   const selectedMinute = selectedTime === null ? selected.getMinutes() : selectedTime % 60;
   const yearListRef = useRef<FlatList>(null);
-  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const { height: windowHeight, fontScale, scale = 1 } = useWindowDimensions();
   const horizontalPadding = compact ? THEME.space.xs : THEME.space.md;
   const availableHeight = Math.max(64, windowHeight - 140);
   const defaultMaxHeight = compact ? 304 : 360;
@@ -1272,13 +1282,13 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
       );
     }
 
-    const rowHeight = TIME_ROW_HEIGHT * Math.max(1, fontScale);
+    const rowHeight = Math.round(TIME_ROW_HEIGHT * Math.max(1, fontScale) * scale) / scale;
     const hour = selectedHour;
     const minute = selectedMinute;
     const { hours, minutes, periods } = getTimeWheelOptions(timeSlots, selectedTime, is24Hour);
 
     const selectTime = (slot: number | null) => {
-      if (slot === null || slot === selectedTime) return;
+      if (slot === null) return;
       const next = new Date(selected);
       next.setHours(Math.floor(slot / 60), slot % 60, 0, 0);
       setDraft(next);

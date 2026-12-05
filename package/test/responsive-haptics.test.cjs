@@ -6,17 +6,17 @@ const React = require("react");
 
 const pickerSource = fs.readFileSync(require.resolve("../dist/index.js"), "utf8");
 
-function renderPicker(props = {}) {
+function renderPicker(props = {}, { platform = "ios", scale = 1 } = {}) {
   const haptics = [];
   const stateUpdates = [];
   const exports = {};
   const native = {
     I18nManager: { isRTL: false },
-    useWindowDimensions: () => ({ height: 320, fontScale: 1 }),
+    useWindowDimensions: () => ({ height: 320, fontScale: 1, scale }),
     Animated: { Value: class {}, View: "AnimatedView" },
     FlatList: "FlatList",
     Modal: "Modal",
-    Platform: { OS: "ios", select: (options) => options.ios },
+    Platform: { OS: platform, select: (options) => options[platform] ?? options.default },
     Pressable: "Pressable",
     ScrollView: "ScrollView",
     StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
@@ -119,6 +119,26 @@ test("short and narrow 12-hour sheets can clip outer rows while retaining three 
 });
 
 const scroll = (index) => ({ nativeEvent: { contentOffset: { y: index * 60 } } });
+
+test("Android wheels preserve momentum and snap the last minute to a physical pixel", () => {
+  const scale = 2.8125;
+  const { tree, stateUpdates } = renderPicker({ mode: "time" }, { platform: "android", scale });
+  const [, minute] = findAll(tree, (node) => node.props.accessibilityRole === "adjustable");
+  const rowPixels = Math.round(60 * scale);
+  const offsets = Array.from(minute.props.snapToOffsets);
+  assert.equal(minute.props.snapToInterval, undefined);
+  assert.equal(minute.props.decelerationRate, 0.99);
+  assert.equal(offsets.length, 60);
+  assert.ok(Math.abs(offsets[59] * scale - 59 * rowPixels) < 1e-8);
+  assert.ok(Math.abs(minute.props.contentOffset.y * scale - 5 * rowPixels) < 1e-8);
+
+  const lastRow = { nativeEvent: { contentOffset: { y: offsets[59] } } };
+  minute.props.onScrollBeginDrag(scroll(5));
+  minute.props.onScrollEndDrag(scroll(6));
+  minute.props.onMomentumScrollBegin();
+  minute.props.onMomentumScrollEnd(lastRow);
+  assert.equal(stateUpdates.at(-1).getMinutes(), 59);
+});
 
 test("hour, minute and period wheels ignore programmatic scrolls and repeated native events", () => {
   const { tree, haptics, stateUpdates } = renderPicker({ mode: "time", is24Hour: false });
