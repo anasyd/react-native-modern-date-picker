@@ -532,6 +532,7 @@ function TimeWheel({
   const initialOffset = useRef({ x: 0, y: selectedOffset });
   const lastOffset = useRef(selectedOffset);
   const lastIndex = useRef(selectedIndex);
+  const pendingAnnouncement = useRef<number | null>(null);
   const interaction = useRef(createWheelInteraction()).current;
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const [scrollOffset] = useState(() => new Animated.Value(selectedOffset));
@@ -577,6 +578,12 @@ function TimeWheel({
     }
   ), [scrollOffset]);
 
+  useEffect(() => {
+    if (pendingAnnouncement.current !== selected) return;
+    pendingAnnouncement.current = null;
+    AccessibilityInfo.announceForAccessibility(`${label}, ${labelFor(selected)}`);
+  }, [label, labelFor, selected]);
+
   const accessibilityProps = {
     accessible: true,
     accessibilityRole: "adjustable" as const,
@@ -588,8 +595,8 @@ function TimeWheel({
       const step = nativeEvent.actionName === "increment" ? 1 : nativeEvent.actionName === "decrement" ? -1 : 0;
       if (step === 0 || options[selectedIndex + step] === undefined) return;
       const next = options[selectedIndex + step];
+      if (isAndroid) pendingAnnouncement.current = next;
       onSelect(next);
-      if (isAndroid) AccessibilityInfo.announceForAccessibility(`${label}, ${labelFor(next)}`);
     },
   };
 
