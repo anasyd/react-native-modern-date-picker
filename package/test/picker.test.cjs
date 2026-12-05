@@ -69,8 +69,11 @@ function renderPicker(t, props = {}) {
     update,
     unmount,
     findButton,
+    findText: (text) => tree.root.findAllByType("Text").find((node) => node.children.join("") === text),
+    findWheel: (label) => wheels().find((node) => node.props.accessibilityLabel === label),
     press: (label) => act(() => findButton(label).props.onPress()),
     select: (value) => act(() => day(value).props.onPress()),
+    selectYear: (year) => act(() => tree.root.findByType("FlatList").props.renderItem({ item: year }).props.onPress()),
     highlighted: (value) =>
       day(value).findByType("View").props.style[1].backgroundColor === accent,
     wheelIndices: () => wheels().map((wheel) => Number(wheel.props.accessibilityValue.text)),
@@ -186,4 +189,146 @@ test("mode switches and prop updates replace unconfirmed time edits silently", (
   assert.deepEqual(picker.calls, []);
   picker.press("Done");
   assert.deepEqual(picker.calls, [["change", date(1, 5, 9, 40)], ["close"]]);
+});
+
+test("disabledDate prevents selection and an excluded controlled start cannot complete a range", (t) => {
+  const start = date(3, 10);
+  const end = date(3, 12);
+  const picker = renderPicker(t, {
+    range: true,
+    minDate: start,
+    rangeValue: { start: date(3, 10, 15), end: null },
+    disabledDate: (day) => day.getTime() === start.getTime(),
+  });
+  const blocked = picker.findButton("Monday, March 10, 2025");
+  assert.equal(blocked.props.disabled, true);
+  assert.equal(blocked.props.accessibilityState.disabled, true);
+  assert.equal(blocked.props.onPress, undefined);
+  picker.select(end);
+  assert.deepEqual(picker.calls, [["range", { start: end, end: null }]]);
+  picker.update({
+    rangeValue: { start: end, end: null },
+    disabledDate: (day) => day.getDate() === 13,
+  });
+  const later = date(3, 14);
+  picker.select(later);
+  assert.deepEqual(picker.calls.slice(1), [["range", { start: end, end: later }], ["close"]]);
+});
+
+test("disabledTime filters datetime wheels for the draft day and updates confirmation", (t) => {
+  const picker = renderPicker(t, {
+    mode: "datetime",
+    defaultValue: date(1, 5, 9, 30),
+    minuteInterval: 15,
+    minTime: { hour: 9, minute: 20 },
+    maxTime: { hour: 10, minute: 15 },
+    disabledTime: (time) => time.getDate() === 10 && time.getHours() === 9,
+  });
+  picker.select(date(1, 10));
+  assert.deepEqual(picker.wheelIndices(), [10, 0]);
+  picker.scroll(1, 1);
+  assert.deepEqual(picker.wheelIndices(), [10, 15]);
+  picker.update({ disabledTime: () => true });
+  assert.deepEqual(picker.wheelIndices(), []);
+  assert.equal(picker.findButton("Done").props.disabled, true);
+  picker.press("Done");
+  assert.deepEqual(picker.calls, []);
+  picker.update({ disabledTime: (time) => time.getMinutes() !== 45 });
+  assert.deepEqual(picker.wheelIndices(), [9, 45]);
+  picker.press("Done");
+  assert.deepEqual(picker.calls, [["change", date(1, 10, 9, 45)], ["close"]]);
+});
+
+test("initialView seeds compatible views and is reapplied when picker mode changes", (t) => {
+  const picker = renderPicker(t, { mode: "datetime", initialView: "time", defaultValue: date(1, 5, 9, 30) });
+  assert.deepEqual(picker.wheelIndices(), [9, 30]);
+  picker.press("Back to date");
+  picker.update({ initialView: "months" });
+  assert.ok(picker.findButton("Sunday, January 5, 2025"));
+  picker.update({ mode: "time" });
+  assert.deepEqual(picker.wheelIndices(), [9, 30]);
+  picker.update({ mode: "date" });
+  assert.ok(picker.findButton("Open January"));
+  picker.press("Open January");
+  assert.ok(picker.findButton("Sunday, January 5, 2025"));
+  picker.update({ mode: "datetime", range: true, initialView: "time" });
+  assert.ok(picker.findButton("Sunday, January 5, 2025"));
+  assert.equal(picker.findButton("Select time"), undefined);
+});
+
+test("onMonthChange reports navigation and controlled calendar moves once each", (t) => {
+  const months = [];
+  const record = (month) => {
+    months.push(new Date(month));
+    month.setMonth(8);
+  };
+  const picker = renderPicker(t, { initialView: "years", value: date(1, 5), onMonthChange: record });
+  assert.deepEqual(months, []);
+  picker.selectYear(2026);
+  assert.deepEqual(months, [new Date(2026, 0, 1)]);
+  picker.press("Open January");
+  picker.press("Next");
+  assert.deepEqual(months, [new Date(2026, 0, 1), new Date(2026, 1, 1)]);
+  picker.update({ value: date(4, 12), onMonthChange: (month) => record(month) });
+  picker.update({ value: date(4, 15) });
+  assert.deepEqual(months, [new Date(2026, 0, 1), new Date(2026, 1, 1), date(4, 1)]);
+});
+
+test("RTL custom content keeps native day actions and receives chronological navigation", (t) => {
+  const dayProps = [];
+  const months = [];
+  const picker = renderPicker(t, {
+    locale: "ar-EG",
+    weekStartsOn: 1,
+    value: date(1, 5),
+    disabledDate: (day) => day.getDate() === 6,
+    renderDay: (props) => {
+      dayProps.push(props);
+      return React.createElement("Text", {}, props.label);
+    },
+    renderHeader: ({ direction, month, goPrevious, defaultContent }) => {
+      assert.equal(direction, "rtl");
+      assert.equal(month.getDate(), 1);
+      return React.createElement("View", { style: { direction } }, defaultContent,
+        React.createElement("TouchableOpacity", { accessibilityLabel: "ارجع", onPress: goPrevious }));
+    },
+    accessibilityLabels: {
+      day: (day) => `يوم ${day.getMonth() + 1}/${day.getDate()}`,
+      next: "التالي",
+    },
+    onMonthChange: (month) => months.push(month),
+  });
+  assert.deepEqual(dayProps[0].date, new Date(2024, 11, 30));
+  assert.equal(dayProps[0].inMonth, false);
+  const sixth = picker.findButton("يوم 1/6");
+  assert.equal(sixth.props.accessibilityState.disabled, true);
+  assert.equal(sixth.findByType("Text").children[0], "٦");
+  const fifth = picker.findButton("يوم 1/5");
+  assert.equal(fifth.props.accessibilityState.selected, true);
+  picker.press("يوم 1/5");
+  assert.deepEqual(picker.calls, [["change", date(1, 5)], ["close"]]);
+  assert.equal(picker.findButton("التالي").findByType("Text").children[0], "‹");
+  picker.press("ارجع");
+  assert.deepEqual(months, [new Date(2024, 11, 1)]);
+});
+
+test("custom time labels and header actions reflect slot availability", (t) => {
+  const picker = renderPicker(t, {
+    mode: "time",
+    defaultValue: date(1, 5, 9),
+    labels: { selectTime: "Choose a time", done: "Confirm", noAvailableTimes: "No slots" },
+    accessibilityLabels: { hours: "Hour of day", done: "Confirm time" },
+    disabledDate: () => true,
+    renderHeader: ({ defaultContent, confirmTime }) => React.createElement("View", {}, defaultContent,
+      confirmTime && React.createElement("TouchableOpacity", { accessibilityLabel: "Custom confirm", onPress: confirmTime })),
+  });
+  assert.equal(picker.findButton("Confirm time").findByType("Text").children[0], "Confirm");
+  assert.ok(picker.findButton("Confirm time").props.disabled);
+  assert.equal(picker.findButton("Custom confirm"), undefined);
+  assert.ok(picker.findText("No slots"));
+  assert.ok(picker.findText("Choose a time"));
+  picker.update({ disabledDate: () => false });
+  assert.equal(picker.findWheel("Hour of day").props.accessibilityValue.text, "09");
+  picker.press("Custom confirm");
+  assert.deepEqual(picker.calls, [["change", date(1, 5, 9)], ["close"]]);
 });

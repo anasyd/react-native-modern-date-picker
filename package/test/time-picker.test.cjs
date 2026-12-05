@@ -94,7 +94,13 @@ test("excludes nonexistent local times during a daylight saving transition", () 
   process.env.TZ = "America/New_York";
   try {
     const slots = [90, 120, 150, 180];
-    assert.deepEqual(getLocalTimeSlots(slots, new Date(2025, 2, 9)), [90, 180]);
+    const candidates = [];
+    const available = getLocalTimeSlots(slots, new Date(2025, 2, 9), (candidate) => {
+      candidates.push(candidate);
+      return candidate.getHours() === 1;
+    });
+    assert.deepEqual(available, [180]);
+    assert.deepEqual(candidates, [new Date(2025, 2, 9, 1, 30), new Date(2025, 2, 9, 3)]);
     assert.deepEqual(getLocalTimeSlots(slots, new Date(2025, 2, 10)), slots);
   } finally {
     if (oldTimezone === undefined) delete process.env.TZ;
