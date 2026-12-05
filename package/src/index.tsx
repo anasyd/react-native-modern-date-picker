@@ -442,7 +442,9 @@ export type ModernDatePickerProps = {
   minuteInterval?: 1 | 2 | 3 | 4 | 5 | 6 | 10 | 12 | 15 | 20 | 30;
   // Haptic feedback
   haptics?: boolean;
-  onHaptic?: (intensity: "light" | "medium") => void | Promise<void>;
+  /** Change or disable feedback for a user interaction. */
+  hapticStyle?: Partial<Record<PickerHapticInteraction, PickerHapticStyle | false>>;
+  onHaptic?: (intensity: PickerHapticStyle) => void | Promise<void>;
   // Theming: you can pass a resolved Theme or a CreateThemeInput
   theme?: Theme | CreateThemeInput;
   locale?: string;
@@ -471,6 +473,14 @@ export type PickerStyleSlots = Partial<Record<
   "body" | "header" | "calendar" | "day" | "rangeDay" | "timeColumn" | "selectionBand" | "action",
   StyleProp<ViewStyle>
 >>;
+
+export type PickerHapticStyle = "light" | "medium";
+export type PickerHapticInteraction = "day" | "month" | "year" | "time";
+
+const defaultHapticStyle: Partial<Record<PickerHapticInteraction, PickerHapticStyle>> = {
+  year: "medium",
+  time: "light",
+};
 
 /**********************
  * MAIN COMPONENT     *
@@ -599,6 +609,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   is24Hour = true,
   minuteInterval = 1,
   haptics = true,
+  hapticStyle,
   onHaptic,
   theme,
   locale,
@@ -735,8 +746,9 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     };
   }, []);
 
-  const triggerHaptic = (intensity: "light" | "medium") => {
-    if (!haptics || !onHaptic) return;
+  const triggerHaptic = (interaction: PickerHapticInteraction) => {
+    const intensity = hapticStyle?.[interaction] ?? defaultHapticStyle[interaction];
+    if (!haptics || !onHaptic || !intensity) return;
     try {
       void Promise.resolve(onHaptic(intensity)).catch(() => {});
     } catch {
@@ -811,6 +823,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
 
   const handleSelect = (date: Date) => {
     if (!isDateAllowed(date)) return;
+    triggerHaptic("day");
     if (range) {
       if (startDate && !endDate && isDateAllowed(startDate) && date >= startDate) {
         commitRange({ start: startDate, end: date });
@@ -1141,6 +1154,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 style={[styles.monthCell, { borderRadius: THEME.radii.sm }]}
                 disabled={!selectable}
                 onPress={() => {
+                  triggerHaptic("month");
                   setCursor(calendarDate(year, m.idx, 1));
                   setViewMode("days");
                 }}
@@ -1191,7 +1205,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
         <TouchableOpacity
           disabled={!inRange}
           onPress={inRange ? () => {
-            triggerHaptic("medium");
+            triggerHaptic("year");
             setCursor(calendarDate(y, cursor.getMonth(), 1));
             setViewMode("months");
           } : undefined}
@@ -1260,7 +1274,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
       const next = new Date(selected);
       next.setHours(Math.floor(slot / 60), slot % 60, 0, 0);
       setDraft(next);
-      triggerHaptic("light");
+      triggerHaptic("time");
     };
     const formatNumber = (number: number) => paddedNumber.format(number);
 

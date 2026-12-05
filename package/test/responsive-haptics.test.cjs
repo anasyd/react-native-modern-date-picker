@@ -153,6 +153,21 @@ test("a disabled haptics prop suppresses feedback during user interaction", () =
   assert.deepEqual(haptics, []);
 });
 
+test("haptic styles can enable day feedback and disable wheel feedback independently", () => {
+  const hapticStyle = { day: "medium", time: false };
+  const calendar = renderPicker({ hapticStyle, locale: "en-US" });
+  const [day] = findAll(calendar.tree, (node) => node.props.accessibilityLabel === "Thursday, January 2, 2025");
+  day.props.onPress();
+  assert.deepEqual(calendar.haptics, ["medium"]);
+
+  const wheel = renderPicker({ mode: "time", hapticStyle });
+  const [hour] = findAll(wheel.tree, (node) => node.props.accessibilityRole === "adjustable");
+  hour.props.onScrollBeginDrag(scroll(0));
+  hour.props.onScroll(scroll(1));
+  assert.deepEqual(wheel.haptics, []);
+  assert.ok(wheel.stateUpdates.length > 0);
+});
+
 test("a reset suppresses programmatic momentum and a later gesture can return to a prior value", () => {
   const { createWheelInteraction } = require("../dist/wheel-interaction");
   const wheel = createWheelInteraction();

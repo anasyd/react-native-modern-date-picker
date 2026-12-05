@@ -7,7 +7,8 @@
 - Time and datetime now call selection callbacks on confirmation. Supply an `onHaptic` adapter to connect the picker to an app's haptic provider.
 - Added screen-reader states and adjustable time controls, system text scaling, and reduced-motion support.
 - Added an Expo gallery, package contract tests, and a verified tarball release workflow.
-- Added a compact layout and controls for the scrollable body height.
+- Added a compact layout, body height controls, style slots, and configurable wheel momentum and haptics.
+- Added date and time exclusion callbacks, customizable day content and headers, label overrides, initial views, and month change notifications.
 
 ### Upgrading from 1.2.1
 

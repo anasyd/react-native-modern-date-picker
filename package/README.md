@@ -100,7 +100,7 @@ export default function StayDates() {
 | `compact`, `minBodyHeight`, `maxBodyHeight` | Use narrower padding and a shorter default body, or set the body height limits in points. The minimum is capped by the available window height. |
 | `styleSlots` | Override the body, header, calendar, day, range day, time column, selection band, or action styles. |
 | `wheelMomentum` | Set to `false` to reduce wheel momentum. The picker also respects the system Reduce Motion setting. |
-| `onHaptic`, `haptics` | Provide a callback for light and medium feedback. Set `haptics={false}` to suppress it. |
+| `onHaptic`, `haptics`, `hapticStyle` | Supply an adapter for light and medium feedback. Override or disable day, month, year, and time feedback individually, or set `haptics={false}` to disable it globally. |
 
 Date and range values use local calendar days. Time and datetime edits stay in the picker until **Done**. A second tap on the same day completes a range. A tap on an earlier day starts a new range. When an initial time falls between valid slots, the picker chooses the nearest slot and favors the earlier one on a tie.
 
