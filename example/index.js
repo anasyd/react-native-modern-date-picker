@@ -1,6 +1,6 @@
-// App.tsx
 import React, { useState } from "react";
 import { registerRootComponent } from "expo";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Button, View, Text, ScrollView, StyleSheet, Modal, Pressable } from "react-native";
 
 import PickerGallery from "./PickerGallery";
@@ -33,7 +33,7 @@ function App() {
   };
 
   if (showGallery) {
-    return <View style={{ flex: 1 }}><Button title="Back to demo" onPress={() => setShowGallery(false)} /><PickerGallery /></View>;
+    return <PickerGallery onBack={() => setShowGallery(false)} />;
   }
 
   return (
@@ -127,6 +127,7 @@ function App() {
         visible={activePicker === "date"}
         transparent
         animationType="slide"
+        onRequestClose={() => setActivePicker(null)}
       >
         <View style={styles.modalOverlay}>
           <Pressable
@@ -162,6 +163,7 @@ function App() {
         visible={activePicker === "time"}
         transparent
         animationType="slide"
+        onRequestClose={() => setActivePicker(null)}
       >
         <View style={styles.modalOverlay}>
           <Pressable
@@ -199,6 +201,7 @@ function App() {
         visible={activePicker === "datetime"}
         transparent
         animationType="slide"
+        onRequestClose={() => setActivePicker(null)}
       >
         <View style={styles.modalOverlay}>
           <Pressable
@@ -236,6 +239,7 @@ function App() {
         visible={activePicker === "age"}
         transparent
         animationType="slide"
+        onRequestClose={() => setActivePicker(null)}
       >
         <View style={styles.modalOverlay}>
           <Pressable
@@ -272,6 +276,7 @@ function App() {
         visible={activePicker === "business"}
         transparent
         animationType="slide"
+        onRequestClose={() => setActivePicker(null)}
       >
         <View style={styles.modalOverlay}>
           <Pressable
@@ -315,6 +320,9 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 20,
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
     alignItems: "center",
   },
   section: {
@@ -377,4 +385,14 @@ const styles = StyleSheet.create({
   },
 });
 
-registerRootComponent(App);
+function Root() {
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.container}>
+        <App />
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+registerRootComponent(Root);

@@ -1,17 +1,16 @@
 import React, { useState } from "react";
 import {
   Button,
-  Modal,
-  Platform,
-  Pressable,
   ScrollView,
-  StatusBar,
-  StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { playPickerHaptic } from "./haptics";
 import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
+
+import { AppointmentForm, LocalizedCalendar, NativeComparison } from "./GalleryScenarios";
+import { Choice, PickerModal, SelectedValue, styles } from "./GalleryUI";
 
 const themes = {
   Light: { preset: "light" },
@@ -78,45 +77,27 @@ const samples = [
   },
 ];
 
-function SelectedValue({ value, format = dateFormat }) {
-  return (
-    <Text style={styles.detail}>
-      {value ? value.toLocaleString(undefined, format) : "No selection"}
-    </Text>
-  );
-}
-
-function PickerDemo({ sample, theme }) {
+function PickerDemo({ sample, theme, wide }) {
   const [open, setOpen] = useState(false);
-  const [session, setSession] = useState(0);
-  const [value, setValue] = useState(sample.initialValue ?? null);
-  const openPicker = () => {
-    setSession((previous) => previous + 1);
-    setOpen(true);
-  };
+  const [value, setValue] = useState(sample.initialValue ?? sample.props.defaultValue ?? null);
+  const close = () => setOpen(false);
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>{sample.title}</Text>
+    <View style={[styles.card, wide && styles.equalColumn]}>
+      <Text style={styles.cardTitle} accessibilityRole="header">{sample.title}</Text>
       {sample.description && <Text style={styles.detail}>{sample.description}</Text>}
       <SelectedValue value={value} format={sample.format} />
-      <Button title={`Open ${sample.title.toLowerCase()} picker`} onPress={openPicker} />
-      <Modal transparent visible={open} onRequestClose={() => setOpen(false)}>
-        <View style={styles.overlay}>
-          <ScrollView contentContainerStyle={styles.modalContainer}>
-            <ModernDatePicker
-              onHaptic={playPickerHaptic}
-              key={session}
-              {...sample.props}
-              onSelect={() => setOpen(false)}
-              value={value}
-              onChange={setValue}
-              theme={theme}
-            />
-            <Button title="Cancel" onPress={() => setOpen(false)} />
-          </ScrollView>
-        </View>
-      </Modal>
+      <Button title={`Open ${sample.title.toLowerCase()} picker`} onPress={() => setOpen(true)} />
+      <PickerModal open={open} close={close} title={sample.title}>
+        <ModernDatePicker
+          onHaptic={playPickerHaptic}
+          {...sample.props}
+          onSelect={close}
+          value={value}
+          onChange={setValue}
+          theme={theme}
+        />
+      </PickerModal>
     </View>
   );
 }
@@ -144,109 +125,54 @@ function PresentationDemos({ theme }) {
         <Text style={styles.cardTitle}>Custom modal</Text>
         <SelectedValue value={modalDate} />
         <Button title="Open custom modal" onPress={() => setModalOpen(true)} />
-        <Modal
-          transparent
-          visible={modalOpen}
-          animationType="fade"
-          onRequestClose={closeModal}
-        >
-          {modalOpen && (
-            <View style={styles.overlay}>
-              <ScrollView contentContainerStyle={styles.modalContainer}>
-                <View style={styles.modalCard} accessibilityViewIsModal>
-                  <Text style={styles.cardTitle} accessibilityRole="header">
-                    Choose a delivery date
-                  </Text>
-                  <ModernDatePicker
-                    onHaptic={playPickerHaptic}
-                    onSelect={closeModal}
-                    value={modalDate}
-                    onChange={setModalDate}
-                    theme={theme}
-                    style={styles.inline}
-                  />
-                  <Button title="Cancel" onPress={closeModal} />
-                </View>
-              </ScrollView>
-            </View>
-          )}
-        </Modal>
+        <PickerModal open={modalOpen} close={closeModal} title="Choose a delivery date">
+          <ModernDatePicker
+            onHaptic={playPickerHaptic}
+            onSelect={closeModal}
+            value={modalDate}
+            onChange={setModalDate}
+            theme={theme}
+            style={styles.inline}
+          />
+        </PickerModal>
       </View>
     </>
   );
 }
 
-export default function PickerGallery() {
+export default function PickerGallery({ onBack }) {
   const [themeName, setThemeName] = useState("Light");
+  const { width, fontScale } = useWindowDimensions();
+  const wide = width >= 760 * fontScale;
   const theme = themes[themeName];
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.gallery}>
-      <Text style={styles.title} accessibilityRole="header">
-        Modern Date Picker
-      </Text>
-      <Text style={styles.heading} accessibilityRole="header">
-        Picker theme
-      </Text>
-      <View style={styles.themeOptions}>
-        {Object.keys(themes).map((name) => (
-          <Pressable
-            key={name}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: name === themeName }}
-            onPress={() => setThemeName(name)}
-            style={[styles.themeOption, name === themeName && styles.selectedTheme]}
-          >
-            <Text style={[styles.themeLabel, name === themeName && styles.selectedThemeLabel]}>
-              {name}
-            </Text>
-          </Pressable>
-        ))}
+    <>
+      <View style={styles.toolbar}>
+        <Button title="Back to demo" onPress={onBack} />
       </View>
-      <Text style={styles.heading} accessibilityRole="header">Modes and constraints</Text>
-      {samples.map((sample) => <PickerDemo key={sample.title} sample={sample} theme={theme} />)}
-      <Text style={styles.heading} accessibilityRole="header">Presentations</Text>
-      <PresentationDemos theme={theme} />
-    </ScrollView>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.gallery} nestedScrollEnabled>
+        <Text style={styles.title} accessibilityRole="header">Modern Date Picker</Text>
+        <Text style={styles.heading} accessibilityRole="header">Picker theme</Text>
+        <View style={styles.themeOptions}>
+          {Object.keys(themes).map((name) => (
+            <Choice key={name} label={name} checked={name === themeName} onPress={() => setThemeName(name)} />
+          ))}
+        </View>
+        <AppointmentForm theme={theme} />
+        <LocalizedCalendar theme={theme} />
+        <NativeComparison theme={theme} wide={wide} />
+        <Text style={styles.heading} accessibilityRole="header">Modes and constraints</Text>
+        {[0, 2, 4].map((index) => (
+          <View key={samples[index].title} style={[styles.sampleGroup, wide && styles.sampleRow]}>
+            {samples.slice(index, index + 2).map((sample) => (
+              <PickerDemo key={sample.title} sample={sample} theme={theme} wide={wide} />
+            ))}
+          </View>
+        ))}
+        <Text style={styles.heading} accessibilityRole="header">Presentations</Text>
+        <PresentationDemos theme={theme} />
+      </ScrollView>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f1f5f9" },
-  gallery: {
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-    paddingHorizontal: 16,
-    paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 0) + 16 : 68,
-    paddingBottom: 40,
-    gap: 12,
-  },
-  title: { fontSize: 30, fontWeight: "700", color: "#0f172a" },
-  heading: { fontSize: 18, fontWeight: "700", color: "#0f172a", marginTop: 8 },
-  themeOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  themeOption: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 8,
-    backgroundColor: "#fff",
-  },
-  themeLabel: { color: "#1e3a8a", fontSize: 16, fontWeight: "600" },
-  selectedTheme: { backgroundColor: "#1e3a8a" },
-  selectedThemeLabel: { color: "#fff" },
-  card: { padding: 12, gap: 8, backgroundColor: "#fff", borderRadius: 12 },
-  cardTitle: { fontSize: 17, fontWeight: "600", color: "#0f172a" },
-  detail: { fontSize: 14, color: "#475569" },
-  inline: { borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: "#94a3b8" },
-  overlay: { flex: 1, backgroundColor: "rgba(15,23,42,0.7)" },
-  modalContainer: { flexGrow: 1, justifyContent: "center", padding: 16 },
-  modalCard: {
-    width: "100%",
-    maxWidth: 480,
-    alignSelf: "center",
-    gap: 12,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: "#fff",
-  },
-});

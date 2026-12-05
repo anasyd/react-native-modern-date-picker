@@ -16,6 +16,9 @@
     },
     "android": {
       "package": "com.anasyd.rnmoderndatepickerexample"
-    }
+    },
+    "plugins": [
+      "@react-native-community/datetimepicker"
+    ]
   }
 }
