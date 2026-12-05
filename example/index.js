@@ -182,15 +182,7 @@ function App() {
               }}
               is24Hour={true}
               minuteInterval={1}
-              theme={{
-                preset: "light",
-                palette: {
-                  primary: "#3cff01ff",
-                  secondary: "#ff0000ff",
-                  accent: "#073828ff",
-                },
-                options: { autoContrast: false },
-              }}
+              theme={{ preset: "light" }}
             />
           </View>
         </View>

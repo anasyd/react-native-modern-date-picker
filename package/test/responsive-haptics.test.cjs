@@ -144,7 +144,7 @@ test("Android wheels preserve momentum and snap the last minute to a physical pi
   assert.equal(stateUpdates.at(-1).getMinutes(), 59);
 });
 
-test("a thin selection band does not change Android wheel geometry", () => {
+test("a thin selection band compacts Android rows and recalculates snap positions", () => {
   const device = { platform: "android", scale: 2.8125 };
   const baseline = renderPicker({ mode: "time" }, device);
   const thin = renderPicker({
@@ -162,12 +162,23 @@ test("a thin selection band does not change Android wheel geometry", () => {
 
   const isWheel = (node) => node.props.accessibilityRole === "adjustable";
   const baselineWheels = findAll(baseline.tree, isWheel);
+  const rowHeight = Math.round(28 * device.scale) / device.scale;
   for (const [index, wheel] of findAll(thin.tree, isWheel).entries()) {
     const original = baselineWheels[index];
-    assert.deepEqual(Array.from(wheel.props.snapToOffsets), Array.from(original.props.snapToOffsets));
-    assert.equal(wheel.props.contentContainerStyle.paddingVertical, original.props.contentContainerStyle.paddingVertical);
-    assert.deepEqual(style(wheel), style(original));
+    assert.ok(style(wheel).height < style(original).height);
+    assert.equal(style(wheel).height, rowHeight * 5);
+    assert.equal(wheel.props.contentContainerStyle.paddingVertical, rowHeight * 2);
+    assert.deepEqual(Array.from(wheel.props.snapToOffsets),
+      Array.from(original.props.snapToOffsets, (_, index) => rowHeight * index));
   }
+  const [, minute] = findAll(thin.tree, isWheel);
+  assert.equal(minute.props.contentOffset.y, rowHeight * 5);
+  const lastRow = { nativeEvent: { contentOffset: { y: rowHeight * 59 } } };
+  minute.props.onScrollBeginDrag();
+  minute.props.onScrollEndDrag({ nativeEvent: { contentOffset: { y: rowHeight * 6 } } });
+  minute.props.onMomentumScrollBegin();
+  minute.props.onMomentumScrollEnd(lastRow);
+  assert.equal(thin.stateUpdates.at(-1).getMinutes(), 59);
 });
 
 test("hour, minute and period wheels ignore programmatic scrolls and repeated native events", () => {

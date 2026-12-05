@@ -599,7 +599,6 @@ function TimeWheel({
               color: option === selected ? theme.colors.foreground : theme.colors.mutedForeground,
               fontSize: (option === selected ? 32 : 20) * labelScale,
               fontWeight: option === selected ? "700" : "400",
-              opacity: option === selected ? 1 : 0.4,
             }}
           >
             {labelFor(option)}
@@ -1285,12 +1284,19 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     }
 
     const textScale = Math.max(1, fontScale);
-    const rowHeight = Math.round(TIME_ROW_HEIGHT * textScale * scale) / scale;
     const bandStyle = styleSlots?.selectionBand;
     const bandHeight = bandStyle ? StyleSheet.flatten(bandStyle)?.height : undefined;
-    const labelScale = typeof bandHeight === "number" && bandHeight > 0 && Number.isFinite(bandHeight)
-      ? Math.min(1, bandHeight / (40 * textScale))
-      : 1;
+    const numericBandHeight = typeof bandHeight === "number" && bandHeight > 0 && Number.isFinite(bandHeight)
+      ? bandHeight
+      : undefined;
+    const defaultRowHeight = TIME_ROW_HEIGHT * textScale;
+    const rowSize = numericBandHeight === undefined
+      ? defaultRowHeight
+      : Math.min(defaultRowHeight, numericBandHeight + 4 * textScale);
+    const rowHeight = Math.round(rowSize * scale) / scale;
+    const labelScale = numericBandHeight === undefined
+      ? 1
+      : Math.min(1, numericBandHeight / (40 * textScale));
     const hour = selectedHour;
     const minute = selectedMinute;
     const { hours, minutes, periods } = getTimeWheelOptions(timeSlots, selectedTime, is24Hour);
