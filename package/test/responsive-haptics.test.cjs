@@ -156,14 +156,16 @@ test("a thin selection band compacts Android rows and recalculates snap position
   assert.equal(style(band).height, 24);
   assert.equal(style(band).borderRadius, 12);
   const texts = findAll(thin.tree, (node) => node.type === "Text");
-  const sizes = texts.map((node) => style(node).fontSize);
-  assert.ok(sizes.includes(16)); // Selected row.
-  assert.ok(sizes.includes(10)); // Neighboring rows.
   assert.equal(style(texts.find((node) => node.props.children === ":")).fontSize, 18);
   const selected = texts.find((node) => node.props.children === "05");
+  const neighbor = texts.find((node) => node.props.children === "06");
+  assert.equal(style(selected).fontSize, 16);
+  assert.equal(style(neighbor).fontSize, style(selected).fontSize);
   const [position, curvature] = style(selected).transform;
   assert.equal(position.translateY.outputRange[3], 0);
   assert.equal(curvature.scaleY.outputRange[3], 1);
+  assert.ok(curvature.scaleY.outputRange[2] >= 0.9);
+  assert.ok(curvature.scaleY.outputRange[4] >= 0.9);
   assert.ok(curvature.scaleY.outputRange[0] < curvature.scaleY.outputRange[2]);
   assert.ok(curvature.scaleY.outputRange[6] < curvature.scaleY.outputRange[4]);
 

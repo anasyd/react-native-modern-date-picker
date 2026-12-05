@@ -540,10 +540,10 @@ function TimeWheel({
     const project = (outputRange: number[]) =>
       scrollOffset.interpolate({ inputRange, outputRange, extrapolate: "clamp" });
     return {
-      opacity: project([0.32, 0.65, 0.9, 1, 0.9, 0.65, 0.32]),
+      opacity: project([0.45, 0.82, 1, 1, 1, 0.82, 0.45]),
       transform: [
         { translateY: project([-0.72, -0.38, -0.08, 0, 0.08, 0.38, 0.72].map((factor) => rowHeight * factor)) },
-        { scaleY: project([0.24, 0.56, 0.85, 1, 0.85, 0.56, 0.24]) },
+        { scaleY: project([0.48, 0.78, 0.95, 1, 0.95, 0.78, 0.48]) },
       ],
     };
   }), [options.length, rowHeight, scrollOffset]);
@@ -621,7 +621,7 @@ function TimeWheel({
           <Animated.Text
             style={{
               color: option === selected ? theme.colors.foreground : theme.colors.mutedForeground,
-              fontSize: (option === selected ? 32 : 20) * labelScale,
+              fontSize: 32 * labelScale,
               fontWeight: option === selected ? "600" : "400",
               fontVariant: ["tabular-nums"],
               ...rowProfiles[index],
