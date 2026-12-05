@@ -364,6 +364,10 @@ export type ModernDatePickerProps = {
   showOutsideDays?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+  compact?: boolean;
+  minBodyHeight?: number;
+  maxBodyHeight?: number;
+  bodyStyle?: StyleProp<ViewStyle>;
 };
 
 /**********************
@@ -499,6 +503,10 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   showOutsideDays = true,
   testID,
   style,
+  compact = false,
+  minBodyHeight,
+  maxBodyHeight,
+  bodyStyle,
 }) => {
   // Resolve THEME: prefer context, then create from prop, else default
   const ctx = useTheme();
@@ -571,6 +579,16 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   const selectedMinute = selectedTime === null ? selected.getMinutes() : selectedTime % 60;
   const yearListRef = useRef<FlatList>(null);
   const { height: windowHeight, fontScale } = useWindowDimensions();
+  const horizontalPadding = compact ? THEME.space.xs : THEME.space.md;
+  const availableHeight = Math.max(64, windowHeight - 140);
+  const defaultMaxHeight = compact ? 304 : 360;
+  const maxHeight = maxBodyHeight && Number.isFinite(maxBodyHeight) && maxBodyHeight > 0
+    ? maxBodyHeight
+    : defaultMaxHeight;
+  const minHeight = minBodyHeight && Number.isFinite(minBodyHeight) && minBodyHeight > 0
+    ? Math.min(minBodyHeight, availableHeight)
+    : 0;
+  const bodyHeight = Math.max(minHeight, Math.min(maxHeight, availableHeight));
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => {
     let active = true;
@@ -703,7 +721,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           style={[
             styles.header,
             {
-              paddingHorizontal: THEME.space.md,
+              paddingHorizontal: horizontalPadding,
               paddingTop: THEME.space.sm,
               backgroundColor: THEME.colors.header,
             },
@@ -767,7 +785,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
         style={[
           styles.header,
           {
-            paddingHorizontal: THEME.space.md,
+            paddingHorizontal: horizontalPadding,
             paddingTop: THEME.space.sm,
             backgroundColor: THEME.colors.header,
           },
@@ -872,7 +890,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     return (
       <View
         style={{
-          paddingHorizontal: THEME.space.md,
+          paddingHorizontal: horizontalPadding,
           paddingBottom: THEME.space.md,
         }}
       >
@@ -950,7 +968,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     return (
       <View
         style={{
-          paddingHorizontal: THEME.space.md,
+          paddingHorizontal: horizontalPadding,
           paddingBottom: THEME.space.md,
         }}
       >
@@ -1185,13 +1203,13 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
       <View
         style={[styles.divider, { backgroundColor: THEME.colors.divider }]}
       />
-      <View style={{ backgroundColor: THEME.colors.surface, height: Math.min(360, Math.max(64, windowHeight - 140)) }}>
+      <View style={[{ backgroundColor: THEME.colors.surface, height: bodyHeight }, bodyStyle]}>
         {viewMode === "days" && <ScrollView nestedScrollEnabled>{renderDays()}</ScrollView>}
         {viewMode === "months" && <ScrollView nestedScrollEnabled>{renderMonths()}</ScrollView>}
         {viewMode === "years" && (
           <View
             style={{
-              paddingHorizontal: THEME.space.md,
+              paddingHorizontal: horizontalPadding,
               paddingBottom: THEME.space.md,
               flex: 1,
             }}
@@ -1202,7 +1220,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
         {viewMode === "time" && (
           <View
             style={{
-              paddingHorizontal: THEME.space.md,
+              paddingHorizontal: horizontalPadding,
               paddingBottom: THEME.space.md,
               flex: 1,
             }}

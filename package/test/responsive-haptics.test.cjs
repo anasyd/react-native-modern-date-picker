@@ -67,6 +67,16 @@ test("short calendar sheets shrink the scrollable body below the header", () => 
   assert.equal(findAll(body, (node) => node.type === "ScrollView").length, 1);
 });
 
+test("compact calendars reduce padding and respect the available body height", () => {
+  const { tree } = renderPicker({ compact: true, minBodyHeight: 500, bodyStyle: { opacity: 0.8 } });
+  const [header, , body] = React.Children.toArray(tree.props.children);
+  assert.equal(style(header).paddingHorizontal, 6);
+  assert.equal(style(body).height, 180);
+  assert.equal(style(body).opacity, 0.8);
+  const capped = renderPicker({ maxBodyHeight: 120 });
+  assert.equal(style(React.Children.toArray(capped.tree.props.children)[2]).height, 120);
+});
+
 test("narrow calendars fit the labels and markers within flexible day columns", () => {
   const { tree } = renderPicker();
   const dayCells = findAll(tree, (node) => node.type === "TouchableOpacity" &&

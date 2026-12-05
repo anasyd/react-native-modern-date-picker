@@ -26,10 +26,24 @@ for native checks.
 
 ## Native smoke tests
 
-Open the example gallery on iOS and Android. Exercise inline and modal flows,
-same-day ranges, date and age boundaries, and time confirmation. Check slow drags,
-flings, constrained time slots, large text, landscape, RTL, Reduce Motion,
-VoiceOver and TalkBack. Test haptics on physical devices.
+Run the same scenarios on iOS and Android and record the device, OS, React
+Native version, architecture, and result for each platform. Repeat installation
+and the inline calendar and time-wheel scenarios in a bare React Native app
+using the tarball from CI.
+
+| Scenario | Expected result |
+| --- | --- |
+| Inline, modal, and bottom sheet | The picker fits the container. Confirm and cancel dismiss caller-owned presentations as configured. |
+| Calendar, range, and age limits | Disabled days are skipped. A same-day range completes and a reversed range restarts. |
+| Time and datetime | Every wheel settles on a valid slot after a slow drag, fling, or interrupted gesture. Done commits once. |
+| Haptics on a physical device | Gesture changes produce feedback when enabled. Mounting and programmatic corrections stay silent. |
+| Landscape, large text, and small containers | Calendar controls, wheel selections, and confirmation remain reachable. |
+| Light and dark themes | Today, selected, range, and disabled states remain distinguishable. |
+| RTL and long localized labels | Month navigation, weekday order, and wheel labels follow the selected locale. |
+| VoiceOver, TalkBack, and Reduce Motion | Picker state is announced, wheels can be adjusted, and reduced motion suppresses animated repositioning. |
+
+CI exports JavaScript bundles for both platforms. Record the results of native
+interaction checks separately in the pull request.
 
 ## Publish a new version
 

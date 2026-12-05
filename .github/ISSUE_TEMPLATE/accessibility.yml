@@ -1,0 +1,24 @@
+name: Accessibility issue
+description: Report difficulty using or understanding a picker control.
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: Device and versions
+      description: Include the device or simulator, OS, picker and React Native versions, and any assistive technology or accessibility settings involved.
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Picker mode and steps
+      description: Include the picker props and the actions needed to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Observed and expected behavior
+      description: Include the screen-reader announcement, focus behavior, or visual issue if applicable.
+    validations:
+      required: true
