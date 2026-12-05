@@ -234,7 +234,11 @@ jobs:
             -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/picker-ios" CODE_SIGNING_ALLOWED=NO build
       - name: Run picker flows on an iOS simulator
+        env:
+          # XCTest can take longer than Maestro's two-minute default on a cold runner.
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '480000'
         run: |
+          mkdir -p build-reports
           simulator=$(xcrun simctl list devices booted --json | jq -r '[.devices[][] | select(.isAvailable and .name == "iPhone 17 Pro")] | first | .udid // empty')
           if [[ -z "$simulator" ]]; then
             simulator=$(xcrun simctl list devices available --json | jq -r '
@@ -245,10 +249,13 @@ jobs:
           fi
           xcrun simctl bootstatus "$simulator" -b
           xcrun simctl install "$simulator" "$RUNNER_TEMP"/picker-ios/Build/Products/Release-iphonesimulator/*.app
-          mkdir -p build-reports
-          maestro --device "$simulator" test --format junit --output build-reports/junit.xml --debug-output build-reports/debug example/.maestro
+          if ! maestro --device "$simulator" test --format junit --output build-reports/junit.xml --debug-output build-reports/debug example/.maestro; then
+            find build-reports -name 'xctest_runner_*.log' -exec tail -n 60 {} \;
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: native-ios-results
           path: build-reports/
+          include-hidden-files: true
