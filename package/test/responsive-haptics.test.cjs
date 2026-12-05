@@ -67,6 +67,30 @@ test("short calendar sheets shrink the scrollable body below the header", () => 
   assert.equal(findAll(body, (node) => node.type === "ScrollView").length, 1);
 });
 
+test("compact calendars reduce padding and respect the available body height", () => {
+  const { tree } = renderPicker({ compact: true, minBodyHeight: 500, styleSlots: { body: { opacity: 0.8 } } });
+  const [header, , body] = React.Children.toArray(tree.props.children);
+  assert.equal(style(header).paddingHorizontal, 6);
+  assert.equal(style(body).height, 180);
+  assert.equal(style(body).opacity, 0.8);
+  const capped = renderPicker({ maxBodyHeight: 120 });
+  assert.equal(style(React.Children.toArray(capped.tree.props.children)[2]).height, 120);
+});
+
+test("time styling applies to the band, columns, and confirmation action", () => {
+  const { tree } = renderPicker({
+    mode: "time",
+    styleSlots: {
+      selectionBand: { backgroundColor: "red" },
+      timeColumn: { opacity: 0.8 },
+      action: { borderWidth: 2 },
+    },
+  });
+  assert.equal(findAll(tree, (node) => style(node).backgroundColor === "red").length, 1);
+  assert.equal(findAll(tree, (node) => style(node).opacity === 0.8).length, 2);
+  assert.equal(style(findAll(tree, (node) => node.props.accessibilityLabel === "Done")[0]).borderWidth, 2);
+});
+
 test("narrow calendars fit the labels and markers within flexible day columns", () => {
   const { tree } = renderPicker();
   const dayCells = findAll(tree, (node) => node.type === "TouchableOpacity" &&
@@ -127,6 +151,21 @@ test("a disabled haptics prop suppresses feedback during user interaction", () =
   hour.props.onScrollBeginDrag(scroll(0));
   hour.props.onScroll(scroll(1));
   assert.deepEqual(haptics, []);
+});
+
+test("haptic styles can enable day feedback and disable wheel feedback independently", () => {
+  const hapticStyle = { day: "medium", time: false };
+  const calendar = renderPicker({ hapticStyle, locale: "en-US" });
+  const [day] = findAll(calendar.tree, (node) => node.props.accessibilityLabel === "Thursday, January 2, 2025");
+  day.props.onPress();
+  assert.deepEqual(calendar.haptics, ["medium"]);
+
+  const wheel = renderPicker({ mode: "time", hapticStyle });
+  const [hour] = findAll(wheel.tree, (node) => node.props.accessibilityRole === "adjustable");
+  hour.props.onScrollBeginDrag(scroll(0));
+  hour.props.onScroll(scroll(1));
+  assert.deepEqual(wheel.haptics, []);
+  assert.ok(wheel.stateUpdates.length > 0);
 });
 
 test("a reset suppresses programmatic momentum and a later gesture can return to a prior value", () => {

@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -12,36 +13,65 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: |
             package/package-lock.json
             example/package-lock.json
+            scripts/package-lock.json
+      - name: Lint workflows
+        run: bash scripts/lint-workflows.sh
+      - name: Lint package, example, and CI scripts
+        run: |
+          npm ci --prefix scripts
+          npm --prefix scripts run lint
       - name: Install package dependencies
         run: npm ci --prefix package
-      - name: Run package tests
-        run: npm test
-      - name: Run package tests in a DST-observing timezone
+      - name: Build and run package tests in UTC
         run: npm test
         env:
-          TZ: America/New_York
+          TZ: UTC
+      - name: Run package tests in DST-observing timezones
+        working-directory: package
+        run: |
+          for timezone in America/New_York Australia/Lord_Howe; do
+            echo "::group::Tests in $timezone"
+            TZ="$timezone" node --test test/*.cjs
+            echo "::endgroup::"
+          done
       - name: Pack and validate release artifact
         run: |
-          npm pack --pack-destination package --json ./package > "$RUNNER_TEMP/date-picker-pack.json"
-          node scripts/verify-pack.cjs "$RUNNER_TEMP/date-picker-pack.json" --prepare-example
-      - name: Install example dependencies
-        run: npm ci --prefix example
-      - name: Typecheck example
-        run: npm --prefix example run typecheck
+          consumer="$RUNNER_TEMP/date-picker-consumer"
+          mkdir -p "$consumer/package"
+          git archive HEAD example | tar -x -C "$consumer"
+          npm pack --pack-destination "$consumer/package" --json ./package > "$consumer/pack.json"
+          node scripts/verify-pack.cjs "$consumer/pack.json" "$consumer"
+      - name: Install the tarball in an isolated Expo example
+        working-directory: ${{ runner.temp }}/date-picker-consumer/example
+        run: |
+          npm ci
+          test -d node_modules/@anasyd/react-native-modern-date-picker
+          test ! -L node_modules/@anasyd/react-native-modern-date-picker
+      - name: Typecheck the installed package consumer
+        working-directory: ${{ runner.temp }}/date-picker-consumer/example
+        run: npm run typecheck
       - name: Bundle Expo example
-        working-directory: example
+        working-directory: ${{ runner.temp }}/date-picker-consumer/example
         run: npx --no-install expo export --platform ios --platform android
-      - uses: actions/upload-artifact@v7
+      - name: Report Expo bundle sizes
+        run: node scripts/report-bundles.cjs "$RUNNER_TEMP/date-picker-consumer/example/dist"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-tarball
-          path: package/*.tgz
+          path: ${{ runner.temp }}/date-picker-consumer/package/*.tgz
           if-no-files-found: error

@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest a picker capability or improvement.
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: Describe what the user needs to do and where the current picker falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Include any platform, picker mode, or presentation details that affect the behavior.
+    validations:
+      required: true

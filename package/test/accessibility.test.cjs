@@ -12,7 +12,6 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let reduceMotion;
 let onReduceMotionChange;
 let fontScale;
-let animationCount;
 let scrollOffsets;
 const FlatList = React.forwardRef(function MockFlatList(props, ref) {
   React.useImperativeHandle(ref, () => ({
@@ -35,13 +34,6 @@ const native = {
       return { remove: () => { onReduceMotionChange = undefined; } };
     },
   },
-  Animated: {
-    Value: class { setValue() {} },
-    View: "Animated.View",
-    timing: () => { animationCount++; },
-    parallel: () => ({ start: (callback) => callback({ finished: true }), stop() {} }),
-  },
-  Easing: { out() {}, in() {} },
   FlatList,
   Modal: "Modal",
   I18nManager: { isRTL: false },
@@ -68,7 +60,6 @@ async function mount(t, props, settings = {}) {
   reduceMotion = settings.reduceMotion ?? true;
   fontScale = settings.fontScale ?? 1;
   scrollOffsets = [];
-  animationCount = 0;
   const options = { open: true, onClose() {}, locale: "en-US", ...props };
   let renderer;
   await act(async () => { renderer = create(React.createElement(ModernDatePicker, options)); });
@@ -118,7 +109,7 @@ test("range endpoints are labelled and clearing removes range selection", async 
 
 test("adjustable wheels announce their values and honor intervals and time limits", async (t) => {
   let result;
-  const { control, root } = await mount(t, {
+  const { control } = await mount(t, {
     mode: "time", is24Hour: false,
     defaultValue: new Date(2024, 4, 15, 9, 30),
     minTime: { hour: 9, minute: 30 }, maxTime: { hour: 11, minute: 50 },

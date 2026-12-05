@@ -12,9 +12,10 @@ npm run check
 
 The unit tests cover calendar arithmetic, age and time constraints, locale rules,
 wheel offsets, and haptic gesture state. Component tests use mocked React Native
-views to check callbacks, controlled state, and accessibility properties. CI also
-installs the verified npm tarball into the Expo example, typechecks the public
-TypeScript API, and exports iOS and Android bundles.
+views to check callbacks, controlled state, and accessibility properties. CI runs
+on Node.js 24. It validates the contents and 40 KiB size limit of the npm
+tarball, installs it into the Expo example, typechecks the public TypeScript API,
+and exports iOS and Android bundles.
 
 ## Changes that need tests
 
@@ -25,22 +26,38 @@ for native checks.
 
 ## Native smoke tests
 
-Open the example gallery on iOS and Android. Exercise inline and modal flows,
-same-day ranges, date and age boundaries, and time confirmation. Check slow drags,
-flings, constrained time slots, large text, landscape, RTL, Reduce Motion,
-VoiceOver and TalkBack. Test haptics on physical devices.
+Run the same scenarios on iOS and Android and record the device, OS, React
+Native version, architecture, and result for each platform. Repeat installation
+and the inline calendar and time-wheel scenarios in a bare React Native app
+using the tarball from CI.
+
+| Scenario | Expected result |
+| --- | --- |
+| Inline, modal, and bottom sheet | The picker fits the container. Confirm and cancel dismiss caller-owned presentations as configured. |
+| Calendar, range, and age limits | Disabled days are skipped. A same-day range completes and a reversed range restarts. |
+| Time and datetime | Every wheel settles on a valid slot after a slow drag, fling, or interrupted gesture. Done commits once. |
+| Haptics on a physical device | Gesture changes produce feedback when enabled. Mounting and programmatic corrections stay silent. |
+| Landscape, large text, and small containers | Calendar controls, wheel selections, and confirmation remain reachable. |
+| Light and dark themes | Today, selected, range, and disabled states remain distinguishable. |
+| RTL and long localized labels | Month navigation, weekday order, and wheel labels follow the selected locale. |
+| VoiceOver, TalkBack, and Reduce Motion | Picker state is announced, wheels can be adjusted, and reduced motion suppresses animated repositioning. |
+
+CI exports JavaScript bundles for both platforms. Record the results of native
+interaction checks separately in the pull request.
 
 ## Publish a new version
 
 Configure the npm package's trusted publisher for GitHub repository
-`anasyd/react-native-modern-date-picker` and workflow `release.yml`, with
-publish permission. See [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+`anasyd/react-native-modern-date-picker` and workflow `release.yml`. Leave the
+environment blank and use staging-only permissions. See [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
 
 Update the version and lockfile under `package/` and move the Unreleased notes
 into the new version in `package/CHANGELOG.md`. Update the README's version
 notice to match the new release. Commit the changes and push a matching
 `vMAJOR.MINOR.PATCH` tag from the commit that passed review. The release workflow
-validates the tag, runs CI, publishes the verified tarball via npm OIDC, and
-attaches the same artifact to a GitHub release.
+validates the tag, runs CI, stages the verified tarball via npm OIDC, and
+attaches the same artifact to a draft GitHub release. Approve the package with
+2FA in npm's Staged Packages tab or with `npm stage approve <stage-id>`.
+Publish the GitHub release draft after npm approval.
 
 GitHub release `v1.2.1` mirrors the artifact already on npm.

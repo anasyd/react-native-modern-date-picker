@@ -16,7 +16,7 @@
 //   palette: { primary: "#f4f2f2", secondary: "#000", accent: "#2563eb" },
 // });
 // <ThemeProvider value={theme}>
-//   <ModernDatePicker open={open} onClose={close} />
+//   <ModernDatePicker />
 // </ThemeProvider>
 
 import React, { useEffect, useMemo, useRef, useState, useContext } from "react";
@@ -249,7 +249,7 @@ export function createTheme(input: CreateThemeInput = {}): Theme {
   const out: Theme = {
     ...resolved,
     ...overrides,
-    colors: { ...resolved.colors, ...(overrides.colors ?? {}) },
+    colors: { ...resolved.colors, ...overrides.colors },
   };
 
   return out;
@@ -262,7 +262,7 @@ export function extendTheme(
   return {
     ...base,
     ...overrides,
-    colors: { ...base.colors, ...(overrides.colors ?? {}) },
+    colors: { ...base.colors, ...overrides.colors },
   };
 }
 
@@ -332,6 +332,98 @@ function getMonthMatrix(year: number, month: number, firstDayOfWeek: number) {
  * COMPONENT PROPS    *
  **********************/
 
+export type PickerView = "days" | "months" | "years" | "time";
+
+export type PickerLabels = {
+  selectTime: string;
+  done: string;
+  clear: string;
+  noAvailableTimes: string;
+};
+
+export type PickerAccessibilityLabels = {
+  previous: string;
+  next: string;
+  selectMonth: string;
+  selectYear: string;
+  selectTime: string;
+  backToDate: string;
+  clearRange: string;
+  done: string;
+  hours: string;
+  minutes: string;
+  period: string;
+  today: string;
+  rangeStart: string;
+  rangeEnd: string;
+  day: (date: Date, formattedDate: string) => string;
+  openMonth: (month: Date, formattedMonth: string) => string;
+  openYear: (year: number, formattedYear: string) => string;
+};
+
+export type RenderDayProps = {
+  date: Date;
+  label: string;
+  inMonth: boolean;
+  disabled: boolean;
+  selected: boolean;
+  today: boolean;
+  rangeStart: boolean;
+  rangeEnd: boolean;
+  inRange: boolean;
+  defaultContent: React.ReactNode;
+};
+
+export type RenderHeaderProps = {
+  view: PickerView;
+  month: Date;
+  monthLabel: string;
+  yearLabel: string;
+  direction: "ltr" | "rtl";
+  goPrevious?: () => void;
+  goNext?: () => void;
+  setView: (view: PickerView) => void;
+  clearRange?: () => void;
+  confirmTime?: () => void;
+  defaultContent: React.ReactNode;
+};
+
+const DEFAULT_LABELS: PickerLabels = {
+  selectTime: "Select Time",
+  done: "Done",
+  clear: "Clear",
+  noAvailableTimes: "No available times",
+};
+
+const DEFAULT_ACCESSIBILITY_LABELS: PickerAccessibilityLabels = {
+  previous: "Previous",
+  next: "Next",
+  selectMonth: "Select month",
+  selectYear: "Select year",
+  selectTime: "Select time",
+  backToDate: "Back to date",
+  clearRange: "Clear range",
+  done: "Done",
+  hours: "Hours",
+  minutes: "Minutes",
+  period: "AM or PM",
+  today: "Today",
+  rangeStart: "Range start",
+  rangeEnd: "Range end",
+  day: (_, formattedDate) => formattedDate,
+  openMonth: (_, formattedMonth) => `Open ${formattedMonth}`,
+  openYear: (year) => `Open year ${year}`,
+};
+
+function withLabelOverrides<T extends object>(defaults: T, overrides?: Partial<T>): T {
+  const labels = { ...defaults };
+  for (const key in defaults) {
+    const value = overrides?.[key];
+    if (value !== undefined) labels[key] = value;
+  }
+  return labels;
+}
+
 export type ModernDatePickerProps = {
   value?: Date | null;
   defaultValue?: Date;
@@ -342,11 +434,15 @@ export type ModernDatePickerProps = {
   rangeValue?: { start: Date | null; end: Date | null };
   onRangeChange?: (range: { start: Date | null; end: Date | null }) => void;
   // Date constraints
+  /** Receives a local calendar day. In range mode, applies to endpoints. */
+  disabledDate?: (date: Date) => boolean;
   minDate?: Date;
   maxDate?: Date;
   minAge?: number; // Minimum age in years (e.g., 18 for adults only)
   maxAge?: number; // Maximum age in years (e.g., 100)
   // Time constraints
+  /** Receives a local date and time for each otherwise available wheel slot. */
+  disabledTime?: (date: Date) => boolean;
   minTime?: { hour: number; minute: number }; // Minimum time (e.g., { hour: 9, minute: 0 })
   maxTime?: { hour: number; minute: number }; // Maximum time (e.g., { hour: 17, minute: 30 })
   // Picker mode
@@ -355,15 +451,44 @@ export type ModernDatePickerProps = {
   minuteInterval?: 1 | 2 | 3 | 4 | 5 | 6 | 10 | 12 | 15 | 20 | 30;
   // Haptic feedback
   haptics?: boolean;
-  onHaptic?: (intensity: "light" | "medium") => void | Promise<void>;
+  /** Change or disable feedback for a user interaction. */
+  hapticStyle?: Partial<Record<PickerHapticInteraction, PickerHapticStyle | false>>;
+  onHaptic?: (intensity: PickerHapticStyle) => void | Promise<void>;
   // Theming: you can pass a resolved Theme or a CreateThemeInput
   theme?: Theme | CreateThemeInput;
   locale?: string;
   firstDayOfWeek?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   weekStartsOn?: ModernDatePickerProps["firstDayOfWeek"];
   showOutsideDays?: boolean;
+  /** Starting view on mount and when the picker mode changes. */
+  initialView?: PickerView;
+  /** Called after the displayed month changes, with its first local day. */
+  onMonthChange?: (month: Date) => void;
+  /** Replaces the day button's content while preserving selection and accessibility. */
+  renderDay?: (props: RenderDayProps) => React.ReactNode;
+  renderHeader?: (props: RenderHeaderProps) => React.ReactNode;
+  labels?: Partial<PickerLabels>;
+  accessibilityLabels?: Partial<PickerAccessibilityLabels>;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+  compact?: boolean;
+  minBodyHeight?: number;
+  maxBodyHeight?: number;
+  styleSlots?: PickerStyleSlots;
+  wheelMomentum?: boolean;
+};
+
+export type PickerStyleSlots = Partial<Record<
+  "body" | "header" | "calendar" | "day" | "rangeDay" | "timeColumn" | "selectionBand" | "action",
+  StyleProp<ViewStyle>
+>>;
+
+export type PickerHapticStyle = "light" | "medium";
+export type PickerHapticInteraction = "day" | "month" | "year" | "time";
+
+const defaultHapticStyle: Partial<Record<PickerHapticInteraction, PickerHapticStyle>> = {
+  year: "medium",
+  time: "light",
 };
 
 /**********************
@@ -482,23 +607,37 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   rangeValue,
   onRangeChange,
   minDate,
+  disabledDate,
   maxDate,
   minAge,
   maxAge,
   minTime,
+  disabledTime,
   maxTime,
   mode = "date",
   is24Hour = true,
   minuteInterval = 1,
   haptics = true,
+  hapticStyle,
   onHaptic,
   theme,
   locale,
   firstDayOfWeek,
   weekStartsOn,
   showOutsideDays = true,
+  initialView,
+  onMonthChange,
+  renderDay,
+  renderHeader,
+  labels: labelOverrides,
+  accessibilityLabels,
   testID,
   style,
+  compact = false,
+  minBodyHeight,
+  maxBodyHeight,
+  styleSlots,
+  wheelMomentum = true,
 }) => {
   // Resolve THEME: prefer context, then create from prop, else default
   const ctx = useTheme();
@@ -519,9 +658,17 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     return extendTheme(ctx, created);
   }, [theme, ctx]);
 
+  const labels = withLabelOverrides(DEFAULT_LABELS, labelOverrides);
+  const a11y = withLabelOverrides({
+    ...DEFAULT_ACCESSIBILITY_LABELS,
+    done: labels.done,
+    selectTime: labelOverrides?.selectTime ?? DEFAULT_ACCESSIBILITY_LABELS.selectTime,
+  }, accessibilityLabels);
   const now = new Date();
   const today = stripTime(now);
   const bounds = resolveDateBounds(today, minDate, maxDate, minAge, maxAge);
+  const isDateAllowed = (date: Date) =>
+    allowsDate(date, bounds) && !disabledDate?.(stripTime(date));
   const [uncontrolledValue, setUncontrolledValue] = useState<Date | null>(() => defaultValue ?? null);
   const [uncontrolledRange, setUncontrolledRange] =
     useState<NonNullable<ModernDatePickerProps["rangeValue"]>>({ start: null, end: null });
@@ -536,9 +683,12 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   if (mode !== "date") committed.setHours(clock.getHours(), clock.getMinutes());
 
   const pickerMode = range ? "date" : mode;
-  type ViewMode = "days" | "months" | "years" | "time";
-  const initialView: ViewMode = pickerMode === "time" ? "time" : "days";
-  const [viewMode, setViewMode] = useState<ViewMode>(initialView);
+  const supportsView = (view: PickerView) =>
+    pickerMode === "datetime" || (pickerMode === "time" ? view === "time" : view !== "time");
+  const startingView = initialView && supportsView(initialView)
+    ? initialView
+    : pickerMode === "time" ? "time" : "days";
+  const [viewMode, setViewMode] = useState<PickerView>(startingView);
   const [draft, setDraft] = useState<Date | null>(null);
   const committedTime = committed.getTime();
   const [session, setSession] = useState({ pickerMode, committedTime, range });
@@ -546,7 +696,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   if (viewChanged || session.committedTime !== committedTime) {
     setSession({ pickerMode, committedTime, range });
     setDraft(null);
-    if (viewChanged) setViewMode(initialView);
+    if (viewChanged) setViewMode(startingView);
   }
   const selected = draft ?? committed;
   const anchor = (range && (startDate ?? endDate)) || committedDay;
@@ -557,20 +707,40 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     setCursor(calendarDate(day.getFullYear(), day.getMonth(), 1));
   }, [anchorTime, pickerMode]);
 
+  const cursorYear = cursor.getFullYear();
+  const cursorMonth = cursor.getMonth();
+  const monthIndex = cursorYear * 12 + cursorMonth;
+  const previousMonth = useRef(monthIndex);
+  useEffect(() => {
+    if (previousMonth.current === monthIndex) return;
+    previousMonth.current = monthIndex;
+    onMonthChange?.(calendarDate(cursorYear, cursorMonth, 1));
+  }, [cursorYear, cursorMonth, monthIndex, onMonthChange]);
+
   const selectedDay = stripTime(selected).getTime();
   const startsToday = validCalendarDay(minDate)?.getTime() === today.getTime() && selectedDay === today.getTime();
   const earliestMinute = startsToday ? now.getHours() * 60 + now.getMinutes() : 0;
   const timeSlots = useMemo(() => {
     const day = new Date(selectedDay);
-    if (pickerMode === "date" || !allowsDate(day, bounds)) return [];
-    return getLocalTimeSlots(getTimeSlots(minuteInterval, minTime, maxTime), day)
-      .filter((slot) => slot >= earliestMinute);
-  }, [pickerMode, selectedDay, bounds.min?.getTime(), bounds.max?.getTime(), minuteInterval, minTime, maxTime, earliestMinute]);
+    if (pickerMode === "date" || !isDateAllowed(day)) return [];
+    const slots = getTimeSlots(minuteInterval, minTime, maxTime);
+    return getLocalTimeSlots(slots.filter((slot) => slot >= earliestMinute), day, disabledTime);
+  }, [pickerMode, selectedDay, bounds.min?.getTime(), bounds.max?.getTime(), minuteInterval, minTime, maxTime, earliestMinute, disabledDate, disabledTime]);
   const selectedTime = nearestTimeSlot(timeSlots, selected.getHours() * 60 + selected.getMinutes());
   const selectedHour = selectedTime === null ? selected.getHours() : Math.floor(selectedTime / 60);
   const selectedMinute = selectedTime === null ? selected.getMinutes() : selectedTime % 60;
   const yearListRef = useRef<FlatList>(null);
   const { height: windowHeight, fontScale } = useWindowDimensions();
+  const horizontalPadding = compact ? THEME.space.xs : THEME.space.md;
+  const availableHeight = Math.max(64, windowHeight - 140);
+  const defaultMaxHeight = compact ? 304 : 360;
+  const maxHeight = maxBodyHeight && Number.isFinite(maxBodyHeight) && maxBodyHeight > 0
+    ? maxBodyHeight
+    : defaultMaxHeight;
+  const minHeight = minBodyHeight && Number.isFinite(minBodyHeight) && minBodyHeight > 0
+    ? Math.min(minBodyHeight, availableHeight)
+    : 0;
+  const bodyHeight = Math.max(minHeight, Math.min(maxHeight, availableHeight));
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => {
     let active = true;
@@ -584,8 +754,9 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     };
   }, []);
 
-  const triggerHaptic = (intensity: "light" | "medium") => {
-    if (!haptics || !onHaptic) return;
+  const triggerHaptic = (interaction: PickerHapticInteraction) => {
+    const intensity = hapticStyle?.[interaction] ?? defaultHapticStyle[interaction];
+    if (!haptics || !onHaptic || !intensity) return;
     try {
       void Promise.resolve(onHaptic(intensity)).catch(() => {});
     } catch {
@@ -593,7 +764,6 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     }
   };
 
-  const cursorYear = cursor.getFullYear();
   useEffect(() => {
     if (viewMode !== "years") return;
     const timer = setTimeout(() => {
@@ -660,9 +830,10 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   };
 
   const handleSelect = (date: Date) => {
-    if (!allowsDate(date, bounds)) return;
+    if (!isDateAllowed(date)) return;
+    triggerHaptic("day");
     if (range) {
-      if (startDate && !endDate && allowsDate(startDate, bounds) && date >= startDate) {
+      if (startDate && !endDate && isDateAllowed(startDate) && date >= startDate) {
         commitRange({ start: startDate, end: date });
         onSelect?.(date);
       } else {
@@ -696,25 +867,32 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
         : addYears(cursor, 12)
     );
 
-  const renderHeader = () => {
+  const confirmTime = selectedTime === null ? undefined : () => {
+    const finalDate = new Date(selected);
+    finalDate.setHours(selectedHour, selectedMinute, 0, 0);
+    commitValue(finalDate);
+  };
+
+  const renderDefaultHeader = () => {
     if (viewMode === "time") {
       return (
         <View
           style={[
             styles.header,
             {
-              paddingHorizontal: THEME.space.md,
+              paddingHorizontal: horizontalPadding,
               paddingTop: THEME.space.sm,
               backgroundColor: THEME.colors.header,
             },
+            styleSlots?.header,
           ]}
         >
           <View style={[styles.timeHeader, calendarDirection]}>
-            {mode === "datetime" && (
+            {pickerMode === "datetime" && (
               <TouchableOpacity
                 onPress={() => setViewMode("days")}
                 accessibilityRole="button"
-                accessibilityLabel="Back to date"
+                accessibilityLabel={a11y.backToDate}
                 style={styles.backButton}
               >
                 <Text style={[styles.chev, { color: THEME.colors.foreground }]}>
@@ -733,24 +911,19 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 },
               ]}
             >
-              Select Time
+              {labels.selectTime}
             </Text>
-            {(mode === "datetime" || mode === "time") && (
+            {pickerMode !== "date" && (
               <TouchableOpacity
-                onPress={() => {
-                  if (selectedTime === null) return;
-                  const finalDate = new Date(selected);
-                  finalDate.setHours(selectedHour, selectedMinute, 0, 0);
-                  commitValue(finalDate);
-                }}
+                onPress={() => confirmTime?.()}
                 accessibilityRole="button"
                 disabled={selectedTime === null}
                 accessibilityState={{ disabled: selectedTime === null }}
-                accessibilityLabel="Done"
-                style={styles.doneButton}
+                accessibilityLabel={a11y.done}
+                style={[styles.doneButton, styleSlots?.action]}
               >
                 <Text style={[styles.doneText, { color: THEME.colors.accent }]}>
-                  Done
+                  {labels.done}
                 </Text>
               </TouchableOpacity>
             )}
@@ -767,16 +940,17 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
         style={[
           styles.header,
           {
-            paddingHorizontal: THEME.space.md,
+            paddingHorizontal: horizontalPadding,
             paddingTop: THEME.space.sm,
             backgroundColor: THEME.colors.header,
           },
+          styleSlots?.header,
         ]}
       >
         <TouchableOpacity
           onPress={() => setViewMode("years")}
           accessibilityRole="button"
-          accessibilityLabel="Select year"
+          accessibilityLabel={a11y.selectYear}
         >
           <Text
             style={[
@@ -794,7 +968,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           <TouchableOpacity
             onPress={goPrev}
             accessibilityRole="button"
-            accessibilityLabel="Previous"
+            accessibilityLabel={a11y.previous}
           >
             <Text style={[styles.chev, { color: THEME.colors.foreground }]}>
               {rtl ? "›" : "‹"}
@@ -803,7 +977,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           <TouchableOpacity
             onPress={() => setViewMode(viewMode === "days" ? "months" : "days")}
             accessibilityRole="button"
-            accessibilityLabel="Select month"
+            accessibilityLabel={a11y.selectMonth}
             style={styles.headerCenter}
           >
             <Text
@@ -821,7 +995,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           <TouchableOpacity
             onPress={goNext}
             accessibilityRole="button"
-            accessibilityLabel="Next"
+            accessibilityLabel={a11y.next}
           >
             <Text style={[styles.chev, { color: THEME.colors.foreground }]}>
               {rtl ? "‹" : "›"}
@@ -831,21 +1005,21 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
         {range && (startDate || endDate) && (
           <TouchableOpacity
             onPress={handleClearRange}
-            style={styles.clearButton}
+            style={[styles.clearButton, styleSlots?.action]}
             accessibilityRole="button"
-            accessibilityLabel="Clear range"
+            accessibilityLabel={a11y.clearRange}
           >
             <Text style={[styles.clearButtonText, { color: THEME.colors.accent }]}>
-              Clear
+              {labels.clear}
             </Text>
           </TouchableOpacity>
         )}
-        {mode === "datetime" && viewMode === "days" && (
+        {pickerMode === "datetime" && viewMode === "days" && (
           <TouchableOpacity
             onPress={() => setViewMode("time")}
-            style={styles.timeToggle}
+            style={[styles.timeToggle, styleSlots?.action]}
             accessibilityRole="button"
-            accessibilityLabel="Select time"
+            accessibilityLabel={a11y.selectTime}
           >
             <Text
               style={[styles.timeToggleText, { color: THEME.colors.accent }]}
@@ -871,10 +1045,10 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
 
     return (
       <View
-        style={{
-          paddingHorizontal: THEME.space.md,
+        style={[{
+          paddingHorizontal: horizontalPadding,
           paddingBottom: THEME.space.md,
-        }}
+        }, styleSlots?.calendar]}
       >
         <View style={[styles.weekRow, calendarDirection]}>
           {orderedWeekdays.map((w: string, i: number) => (
@@ -893,8 +1067,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 return <View key={c} style={styles.dayCell} />;
               }
 
-              const disabled =
-                !allowsDate(cell.date, bounds) || !cell.inMonth;
+              const disabled = !cell.inMonth || !isDateAllowed(cell.date);
               const isCurrent = !disabled && !range && value !== null && isSameDay(cell.date, selected);
               const isToday = isSameDay(cell.date, today);
               const isStartDate = range && startDate && isSameDay(cell.date, startDate);
@@ -917,6 +1090,13 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                   : THEME.colors.foreground,
                 fontSize: THEME.fontSizes.md,
               };
+              const daySelected = Boolean(isCurrent || isStartDate || isEndDate || inRange);
+              const label = number.format(cell.date.getDate());
+              const defaultContent = (
+                <View style={[styles.dayPill, dayStyles, styleSlots?.day, inRange && styleSlots?.rangeDay]}>
+                  <Text style={[styles.dayText, txtStyles]}>{label}</Text>
+                </View>
+              );
               return (
                 <TouchableOpacity
                   key={c}
@@ -924,15 +1104,26 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                   disabled={disabled}
                   onPress={disabled ? undefined : () => handleSelect(stripTime(cell.date))}
                   accessibilityRole="button"
-                  accessibilityLabel={dayFormatter.format(cell.date)}
-                  accessibilityState={{ disabled, selected: Boolean(isCurrent || isStartDate || isEndDate || inRange) }}
-                  accessibilityHint={[isToday && "Today", isStartDate && "Range start", isEndDate && "Range end"].filter(Boolean).join(", ") || undefined}
+                  accessibilityLabel={a11y.day(stripTime(cell.date), dayFormatter.format(cell.date))}
+                  accessibilityState={{ disabled, selected: daySelected }}
+                  accessibilityHint={[
+                    isToday && a11y.today,
+                    isStartDate && a11y.rangeStart,
+                    isEndDate && a11y.rangeEnd,
+                  ].filter(Boolean).join(", ") || undefined}
                 >
-                  <View style={[styles.dayPill, dayStyles]}>
-                    <Text style={[styles.dayText, txtStyles]}>
-                      {number.format(cell.date.getDate())}
-                    </Text>
-                  </View>
+                  {renderDay ? renderDay({
+                    date: stripTime(cell.date),
+                    label,
+                    inMonth: cell.inMonth,
+                    disabled,
+                    selected: daySelected,
+                    today: isToday,
+                    rangeStart: Boolean(isStartDate),
+                    rangeEnd: Boolean(isEndDate),
+                    inRange: Boolean(inRange),
+                    defaultContent,
+                  }) : defaultContent}
                 </TouchableOpacity>
               );
             })}
@@ -950,7 +1141,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     return (
       <View
         style={{
-          paddingHorizontal: THEME.space.md,
+          paddingHorizontal: horizontalPadding,
           paddingBottom: THEME.space.md,
         }}
       >
@@ -971,11 +1162,12 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 style={[styles.monthCell, { borderRadius: THEME.radii.sm }]}
                 disabled={!selectable}
                 onPress={() => {
+                  triggerHaptic("month");
                   setCursor(calendarDate(year, m.idx, 1));
                   setViewMode("days");
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={`Open ${m.name}`}
+                accessibilityLabel={a11y.openMonth(calendarDate(year, m.idx, 1), m.name)}
                 accessibilityState={{ disabled: !selectable, selected: isCurrent }}
               >
                 <View
@@ -1021,7 +1213,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
         <TouchableOpacity
           disabled={!inRange}
           onPress={inRange ? () => {
-            triggerHaptic("medium");
+            triggerHaptic("year");
             setCursor(calendarDate(y, cursor.getMonth(), 1));
             setViewMode("months");
           } : undefined}
@@ -1033,7 +1225,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             },
           ]}
           accessibilityRole="button"
-          accessibilityLabel={`Open year ${y}`}
+          accessibilityLabel={a11y.openYear(y, number.format(y))}
           accessibilityState={{ disabled: !inRange, selected: isCurrent }}
         >
           <Text
@@ -1075,7 +1267,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     if (selectedTime === null) {
       return (
         <View style={styles.timePickerContainer}>
-          <Text style={{ color: THEME.colors.mutedForeground }}>No available times</Text>
+          <Text style={{ color: THEME.colors.mutedForeground }}>{labels.noAvailableTimes}</Text>
         </View>
       );
     }
@@ -1090,7 +1282,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
       const next = new Date(selected);
       next.setHours(Math.floor(slot / 60), slot % 60, 0, 0);
       setDraft(next);
-      triggerHaptic("light");
+      triggerHaptic("time");
     };
     const formatNumber = (number: number) => paddedNumber.format(number);
 
@@ -1106,16 +1298,17 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                   borderRadius: rowHeight / 2,
                   height: rowHeight,
                 },
+                styleSlots?.selectionBand,
               ]}
             />
           </View>
-          <View style={styles.timeColumn}>
+          <View style={[styles.timeColumn, styleSlots?.timeColumn]}>
             <TimeWheel
               key={hours.join(",")}
               options={hours}
-              label="Hours"
+              label={a11y.hours}
               rowHeight={rowHeight}
-              reduceMotion={reduceMotion}
+              reduceMotion={reduceMotion || !wheelMomentum}
               selected={hour}
               theme={THEME}
               labelFor={(option) => formatNumber(is24Hour ? option : getDisplayHour(option))}
@@ -1129,13 +1322,13 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           <View style={styles.timeSeparator}>
             <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground }]}>:</Text>
           </View>
-          <View style={styles.timeColumn}>
+          <View style={[styles.timeColumn, styleSlots?.timeColumn]}>
             <TimeWheel
               key={minutes.join(",")}
               options={minutes}
-              label="Minutes"
+              label={a11y.minutes}
               rowHeight={rowHeight}
-              reduceMotion={reduceMotion}
+              reduceMotion={reduceMotion || !wheelMomentum}
               selected={minute}
               theme={THEME}
               labelFor={formatNumber}
@@ -1144,13 +1337,13 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             />
           </View>
           {!is24Hour && (
-            <View style={styles.ampmColumn}>
+            <View style={[styles.ampmColumn, styleSlots?.timeColumn]}>
               <TimeWheel
                 key={periods.join(",")}
                 options={periods}
-                label="AM or PM"
+                label={a11y.period}
                 rowHeight={rowHeight}
-                reduceMotion={reduceMotion}
+                reduceMotion={reduceMotion || !wheelMomentum}
                 selected={Math.floor(hour / 12)}
                 theme={THEME}
                 labelFor={(option) => dayPeriods[option]}
@@ -1181,17 +1374,31 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
         style,
       ]}
     >
-      {renderHeader()}
+      {renderHeader ? renderHeader({
+        view: viewMode,
+        month: calendarDate(cursorYear, cursorMonth, 1),
+        monthLabel: monthNames[cursorMonth],
+        yearLabel: number.format(cursorYear),
+        direction,
+        goPrevious: viewMode === "time" ? undefined : goPrev,
+        goNext: viewMode === "time" ? undefined : goNext,
+        setView: (view) => {
+          if (supportsView(view)) setViewMode(view);
+        },
+        clearRange: range && (startDate || endDate) ? handleClearRange : undefined,
+        confirmTime: viewMode === "time" ? confirmTime : undefined,
+        defaultContent: renderDefaultHeader(),
+      }) : renderDefaultHeader()}
       <View
         style={[styles.divider, { backgroundColor: THEME.colors.divider }]}
       />
-      <View style={{ backgroundColor: THEME.colors.surface, height: Math.min(360, Math.max(64, windowHeight - 140)) }}>
+      <View style={[{ backgroundColor: THEME.colors.surface, height: bodyHeight }, styleSlots?.body]}>
         {viewMode === "days" && <ScrollView nestedScrollEnabled>{renderDays()}</ScrollView>}
         {viewMode === "months" && <ScrollView nestedScrollEnabled>{renderMonths()}</ScrollView>}
         {viewMode === "years" && (
           <View
             style={{
-              paddingHorizontal: THEME.space.md,
+              paddingHorizontal: horizontalPadding,
               paddingBottom: THEME.space.md,
               flex: 1,
             }}
@@ -1202,7 +1409,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
         {viewMode === "time" && (
           <View
             style={{
-              paddingHorizontal: THEME.space.md,
+              paddingHorizontal: horizontalPadding,
               paddingBottom: THEME.space.md,
               flex: 1,
             }}

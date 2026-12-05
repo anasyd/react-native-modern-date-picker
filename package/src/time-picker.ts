@@ -35,14 +35,19 @@ export function getTimeSlots(
   return slots;
 }
 
-export function getLocalTimeSlots(slots: number[], date: Date): number[] {
+export function getLocalTimeSlots(
+  slots: number[],
+  date: Date,
+  disabledTime?: (date: Date) => boolean
+): number[] {
   const candidate = new Date(date);
   return slots.filter((slot) => {
     const hour = Math.floor(slot / 60);
     const minute = slot % 60;
     candidate.setTime(date.getTime());
     candidate.setHours(hour, minute, 0, 0);
-    return candidate.getHours() === hour && candidate.getMinutes() === minute;
+    return candidate.getHours() === hour && candidate.getMinutes() === minute &&
+      !disabledTime?.(new Date(candidate));
   });
 }
 

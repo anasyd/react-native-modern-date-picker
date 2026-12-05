@@ -1,18 +1,16 @@
 # @anasyd/react-native-modern-date-picker
 
-A customizable React Native calendar and time picker for Expo and bare React Native apps.
+Add a calendar, scrollable time wheels, or a date range picker to an Expo or bare React Native app.
 
 [![npm version](https://img.shields.io/npm/v/@anasyd/react-native-modern-date-picker)](https://www.npmjs.com/package/@anasyd/react-native-modern-date-picker)
 [![CI](https://github.com/anasyd/react-native-modern-date-picker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anasyd/react-native-modern-date-picker/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/anasyd/react-native-modern-date-picker/blob/main/LICENSE)
 
-- Pick a date, time, datetime, or date range.
-- Apply date, age, and business-hour limits.
-- Customize the light and dark themes, weekday order, and locale.
-- Render inline or wrap the picker in your own modal.
-- Use TypeScript declarations and optional haptic feedback.
+[Install](#install) · [Inline examples](#inline-examples) · [API](#api) · [Run the gallery](#run-the-gallery)
 
-[Install](#install) · [Quick start](#quick-start) · [API](#api) · [Development](#development)
+![Date calendar with April 14 selected, dark time wheels set to 14:30, and a teal date range from April 12 to 18](https://raw.githubusercontent.com/anasyd/react-native-modern-date-picker/HEAD/docs/images/picker-modes.png)
+
+The preview shows the inline picker from this repository. The time wheels support 12- and 24-hour clocks, and the calendar supports locale-aware labels and weekday order.
 
 ## Install
 
@@ -20,9 +18,15 @@ A customizable React Native calendar and time picker for Expo and bare React Nat
 npm install @anasyd/react-native-modern-date-picker
 ```
 
-The registry currently serves **1.2.1**. Use the [v1.2.1 release](https://github.com/anasyd/react-native-modern-date-picker/releases/tag/v1.2.1) for that version's source and documentation. The examples below describe the upcoming inline API in the repository source. The package declares React 18+ and React Native 0.65+ as peers. The example tests the versions pinned in its lockfile.
+The current npm release, **1.2.1**, uses `open` and `onClose` to control its built-in modal. Follow the [v1.2.1 usage guide](https://github.com/anasyd/react-native-modern-date-picker/blob/v1.2.1/package/README.md) when installing from npm.
 
-## Quick start
+## Inline examples
+
+These examples use the upcoming inline API in this repository. The package declares React 18+ and React Native 0.65+ as peer dependencies.
+
+### Booking date
+
+Render a calendar inline and allow selections from today onward.
 
 ```tsx
 import { useState } from "react";
@@ -35,6 +39,8 @@ export default function BookingDate() {
 ```
 
 ### Business hours in a modal
+
+Wrap the time picker in React Native’s `Modal` and close it when the user taps **Done**.
 
 ```tsx
 import { useState } from "react";
@@ -64,7 +70,9 @@ export default function AppointmentTime() {
 }
 ```
 
-### Range and theme
+### Styled date range
+
+Let guests pick check-in and check-out dates and set a custom accent color.
 
 ```tsx
 import { useState } from "react";
@@ -90,26 +98,39 @@ export default function StayDates() {
 | `rangeValue`, `onRangeChange` | Read and update the range as `{ start, end }`, with nullable endpoints. |
 | `onChange`, `onSelect` | Date selection and time confirmation call both in that order. Range completion calls `onRangeChange` before `onSelect`. |
 | `minDate`, `maxDate`, `minAge`, `maxAge` | Inclusive calendar limits. Age limits use completed years and treat March 1 as the birthday for February 29 births in non-leap years. |
+| `disabledDate`, `disabledTime` | Return `true` to block a local day or time slot. Date rules apply to both range endpoints. |
 | `minTime`, `maxTime`, `minuteInterval`, `is24Hour` | Inclusive time limits with `{ hour, minute }` bounds. Defaults are one-minute steps and 24-hour labels. |
 | `locale`, `firstDayOfWeek`, `weekStartsOn`, `showOutsideDays` | Configure locale, week start, and adjacent-month visibility. `firstDayOfWeek` takes precedence over the alias. |
+| `initialView`, `onMonthChange` | Choose the initial supported view. Month changes report the first local day of the displayed month. |
+| `renderDay`, `renderHeader` | Replace day content or the header. Both receive default content. Day content keeps the built-in button behavior. |
+| `labels`, `accessibilityLabels` | Override visible text and screen-reader labels. |
 | `theme`, `style`, `testID` | Configure theme tokens, container styles, and a test selector. |
-| `onHaptic`, `haptics` | Provide a callback for light and medium feedback. Set `haptics={false}` to suppress it. |
+| `compact`, `minBodyHeight`, `maxBodyHeight` | Use narrower padding and a shorter default body, or set the body height limits in points. The minimum is capped by the available window height. |
+| `styleSlots` | Override the body, header, calendar, day, range day, time column, selection band, or action styles. |
+| `wheelMomentum` | Set to `false` to reduce wheel momentum. The picker also respects the system Reduce Motion setting. |
+| `onHaptic`, `haptics`, `hapticStyle` | Supply an adapter for light and medium feedback. Override or disable day, month, year, and time feedback individually, or set `haptics={false}` to disable it globally. |
 
 Date and range values use local calendar days. Time and datetime edits stay in the picker until **Done**. A second tap on the same day completes a range. A tap on an earlier day starts a new range. When an initial time falls between valid slots, the picker chooses the nearest slot and favors the earlier one on a tie.
 
 Use `createTheme` to resolve a preset and custom colors, `extendTheme` to override an existing theme, and `ThemeProvider` with `useTheme` to share it. For haptics, pass a callback that invokes the vibration or haptic provider already used by your app. See the [Expo adapter](https://github.com/anasyd/react-native-modern-date-picker/blob/main/example/haptics.js).
 
-## Development
+## Run the gallery
+
+From the repository root, use Node.js 22.13 or later to start the Expo example. Try date and time modes, age and business-hour limits, and the light, dark, and plum themes.
 
 ```sh
 npm ci --prefix package
 npm ci --prefix example
-npm test
-npm run check
 npm run start:example
 ```
 
-See [contributing and releases](https://github.com/anasyd/react-native-modern-date-picker/blob/main/CONTRIBUTING.md) and the [changelog](https://github.com/anasyd/react-native-modern-date-picker/blob/main/package/CHANGELOG.md).
+Run `npm test` for the package tests and `npm run check` to type-check the example. See [contributing and releases](https://github.com/anasyd/react-native-modern-date-picker/blob/main/CONTRIBUTING.md) and the [changelog](https://github.com/anasyd/react-native-modern-date-picker/blob/main/package/CHANGELOG.md).
+
+## Other React Native pickers
+
+System-style date and time controls are available from [React Native Community DateTimePicker](https://github.com/react-native-datetimepicker/datetimepicker), [Expo UI](https://docs.expo.dev/versions/latest/sdk/ui/drop-in-replacements/datetimepicker/), and [React Native Date Picker](https://github.com/henninghall/react-native-date-picker).
+
+For calendars and date ranges, see [React Native Calendars](https://github.com/wix/react-native-calendars), [React Native UI DatePicker](https://github.com/farhoudshapouran/react-native-ui-datepicker), [React Native Paper Dates](https://web-ridge.github.io/react-native-paper-dates/), and [Flash Calendar](https://marceloprado.github.io/flash-calendar/).
 
 ## License
 
