@@ -1,3 +1,4 @@
+const { mockAnimated } = require("./support/mock-animated.cjs");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const React = require("react");
@@ -11,6 +12,7 @@ const { runInThisContext } = require("node:vm");
 const filename = require.resolve("../dist/index.js");
 const requireBuilt = createRequire(filename);
 const native = {
+  Animated: mockAnimated("ScrollView"),
   AccessibilityInfo: {
     isReduceMotionEnabled: () => new Promise(() => {}),
     addEventListener: () => ({ remove() {} }),
@@ -19,7 +21,7 @@ const native = {
   useWindowDimensions: () => ({ height: 800, fontScale: 1 }),
   FlatList: "FlatList", ScrollView: "ScrollView",
   Platform: { OS: "ios", select: (options) => options.ios },
-  StyleSheet: { create: (styles) => styles },
+  StyleSheet: { create: (styles) => styles, flatten: (style) => style },
   Text: "Text", TouchableOpacity: "TouchableOpacity", View: "View",
 };
 const exported = {};
@@ -68,6 +70,9 @@ function renderPicker(t, props = {}) {
     calls,
     update,
     unmount,
+    rangeFills: () => tree.root.findAllByType("View").filter(
+      (node) => node.props.pointerEvents === "none" && node.props.style?.[0]?.position === "absolute"
+    ).map((node) => node.props.style[1]),
     findButton,
     findText: (text) => tree.root.findAllByType("Text").find((node) => node.children.join("") === text),
     findWheel: (label) => wheels().find((node) => node.props.accessibilityLabel === label),
@@ -125,6 +130,21 @@ test("controlled range follows parent changes and clear requests a reset", (t) =
   picker.update({ rangeValue: { start: date(6, 9), end: null } });
   assert.equal(picker.highlighted(date(6, 9)), true);
   assert.equal(picker.calls.length, 1);
+});
+
+test("a range forms one continuous fill per week and leaves same-day ranges round", (t) => {
+  const start = date(1, 6);
+  const end = date(1, 14);
+  const picker = renderPicker(t, { range: true, firstDayOfWeek: 1, rangeValue: { start, end } });
+  const fills = picker.rangeFills();
+  assert.equal(fills.length, 2);
+  assert.equal(fills[0].start, `${0.5 / 7 * 100}%`);
+  assert.equal(fills[0].end, "0%");
+  assert.equal(fills[1].start, "0%");
+  assert.equal(fills[1].end, `${5.5 / 7 * 100}%`);
+  picker.update({ rangeValue: { start, end: start } });
+  assert.deepEqual(picker.rangeFills(), []);
+  assert.equal(picker.highlighted(start), true);
 });
 
 test("uncontrolled range persists through prop updates and clears in place", (t) => {
@@ -345,4 +365,24 @@ test("undefined label overrides retain the default calendar and confirmation lab
   assert.ok(picker.findButton("Done"));
   picker.press("Done");
   assert.deepEqual(picker.calls, [["change", date(1, 5, 17)], ["close"]]);
+});
+
+test("resizing an open wheel reinitializes its offset at the selected minute", (t) => {
+  const pill = (height) => ({ selectionBand: { height } });
+  const picker = renderPicker(t, {
+    mode: "time",
+    defaultValue: date(1, 5, 14, 58),
+    styleSlots: pill(24),
+  });
+  let previous = picker.findWheel("Minutes");
+  for (const [height, rowHeight] of [[40, 44], [60, 60], [24, 28]]) {
+    picker.update({ styleSlots: pill(height) });
+    const wheel = picker.findWheel("Minutes");
+    assert.notEqual(wheel, previous);
+    assert.equal(wheel.props.accessibilityValue.text, "58");
+    assert.equal(wheel.props.contentOffset.y, 58 * rowHeight);
+    previous = wheel;
+  }
+  picker.press("Done");
+  assert.deepEqual(picker.calls, [["change", date(1, 5, 14, 58)], ["close"]]);
 });

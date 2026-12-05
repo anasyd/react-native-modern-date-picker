@@ -21,6 +21,7 @@
 
 import React, { useEffect, useMemo, useRef, useState, useContext } from "react";
 import {
+  Animated,
   Platform,
   StyleProp,
   StyleSheet,
@@ -506,10 +507,12 @@ function TimeWheel({
   style,
   label,
   rowHeight,
+  labelScale,
   reduceMotion,
 }: {
   label: string;
   rowHeight: number;
+  labelScale: number;
   reduceMotion: boolean;
   options: number[];
   selected: number;
@@ -520,32 +523,62 @@ function TimeWheel({
 }) {
   const selectedIndex = options.indexOf(selected);
   const selectedOffset = Math.max(0, selectedIndex) * rowHeight;
+  const isAndroid = Platform.OS === "android";
+  // Android truncates a snap interval in pixels. Absolute offsets avoid cumulative drift.
+  const snapOffsets = useMemo(
+    () => isAndroid ? options.map((_, index) => index * rowHeight) : undefined,
+    [isAndroid, options.length, rowHeight]
+  );
   const initialOffset = useRef({ x: 0, y: selectedOffset });
   const lastOffset = useRef(selectedOffset);
   const lastIndex = useRef(selectedIndex);
   const interaction = useRef(createWheelInteraction()).current;
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const [scrollOffset] = useState(() => new Animated.Value(selectedOffset));
+  const rowProfiles = useMemo(() => Array.from({ length: options.length }, (_, index) => {
+    const inputRange = [-3, -2, -1, 0, 1, 2, 3].map((offset) => (index + offset) * rowHeight);
+    const project = (outputRange: number[]) =>
+      scrollOffset.interpolate({ inputRange, outputRange, extrapolate: "clamp" });
+    return {
+      opacity: project([0.45, 0.82, 1, 1, 1, 0.82, 0.45]),
+      transform: [
+        { translateY: project([-0.72, -0.38, -0.08, 0, 0.08, 0.38, 0.72].map((factor) => rowHeight * factor)) },
+        { scaleY: project([0.48, 0.78, 0.95, 1, 0.95, 0.78, 0.48]) },
+      ],
+    };
+  }), [options.length, rowHeight, scrollOffset]);
 
   useEffect(() => {
+    // Selection updates from a drag can render after a newer native scroll event.
+    if (interaction.isActive()) return;
     if (lastIndex.current !== selectedIndex || lastOffset.current !== selectedOffset) {
-      interaction.reset();
       lastOffset.current = selectedOffset;
       lastIndex.current = selectedIndex;
+      scrollOffset.setValue(selectedOffset);
       scrollRef.current?.scrollTo({ y: selectedOffset, animated: false });
     }
-  }, [interaction, selectedOffset, selectedIndex]);
+  }, [interaction, scrollOffset, selectedOffset, selectedIndex]);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = getWheelIndex(event.nativeEvent.contentOffset.y / rowHeight * TIME_ROW_HEIGHT, options.length);
+    const index = getWheelIndex(event.nativeEvent.contentOffset.y, options.length, rowHeight);
     if (index >= 0 && interaction.accept(index)) {
       lastIndex.current = index;
       lastOffset.current = index * rowHeight;
       onSelect(options[index]);
     }
   };
+  const scrollListener = useRef(handleScroll);
+  useEffect(() => { scrollListener.current = handleScroll; });
+  const animatedScroll = useMemo(() => Animated.event(
+    [{ nativeEvent: { contentOffset: { y: scrollOffset } } }],
+    {
+      useNativeDriver: true,
+      listener: (event) => scrollListener.current(event as NativeSyntheticEvent<NativeScrollEvent>),
+    }
+  ), [scrollOffset]);
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       ref={scrollRef}
       style={style}
       accessible
@@ -556,6 +589,7 @@ function TimeWheel({
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
       onAccessibilityAction={({ nativeEvent }) => {
         const step = nativeEvent.actionName === "increment" ? 1 : nativeEvent.actionName === "decrement" ? -1 : 0;
+        if (step === 0) return;
         const next = selectedIndex + step;
         if (options[next] !== undefined) onSelect(options[next]);
       }}
@@ -563,9 +597,11 @@ function TimeWheel({
       contentOffset={initialOffset.current}
       contentInsetAdjustmentBehavior="never"
       showsVerticalScrollIndicator={false}
-      snapToInterval={rowHeight}
-      snapToAlignment="start"
-      decelerationRate={reduceMotion ? 0 : "fast"}
+      snapToOffsets={snapOffsets}
+      snapToInterval={isAndroid ? undefined : rowHeight}
+      snapToAlignment={isAndroid ? undefined : "start"}
+      decelerationRate={reduceMotion ? 0 : isAndroid ? 0.99 : "fast"}
+      overScrollMode="never"
       scrollEventThrottle={16}
       onScrollBeginDrag={() => interaction.beginDrag(selectedIndex)}
       onScrollEndDrag={(event) => {
@@ -577,24 +613,25 @@ function TimeWheel({
         handleScroll(event);
         interaction.reset();
       }}
-      onScroll={handleScroll}
+      onScroll={animatedScroll}
       nestedScrollEnabled
     >
-      {options.map((option) => (
+      {options.map((option, index) => (
         <View key={option} style={[styles.timeItem, { height: rowHeight }]}>
-          <Text
+          <Animated.Text
             style={{
               color: option === selected ? theme.colors.foreground : theme.colors.mutedForeground,
-              fontSize: option === selected ? 32 : 20,
-              fontWeight: option === selected ? "700" : "400",
-              opacity: option === selected ? 1 : 0.4,
+              fontSize: 32 * labelScale,
+              fontWeight: option === selected ? "600" : "400",
+              fontVariant: ["tabular-nums"],
+              ...rowProfiles[index],
             }}
           >
             {labelFor(option)}
-          </Text>
+          </Animated.Text>
         </View>
       ))}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
@@ -730,7 +767,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   const selectedHour = selectedTime === null ? selected.getHours() : Math.floor(selectedTime / 60);
   const selectedMinute = selectedTime === null ? selected.getMinutes() : selectedTime % 60;
   const yearListRef = useRef<FlatList>(null);
-  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const { height: windowHeight, fontScale, scale = 1 } = useWindowDimensions();
   const horizontalPadding = compact ? THEME.space.xs : THEME.space.md;
   const availableHeight = Math.max(64, windowHeight - 140);
   const defaultMaxHeight = compact ? 304 : 360;
@@ -1037,10 +1074,16 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     return new Intl.DateTimeFormat(locale || undefined, options);
   }, [locale]);
   const renderDays = () => {
+    const rangeStartTime = startDate?.getTime();
+    const rangeEndTime = endDate?.getTime();
+    const showRangeFill = range && rangeStartTime !== undefined &&
+      rangeEndTime !== undefined && rangeStartTime < rangeEndTime;
+    const rangeFillColor = withAlpha(THEME.colors.accent, 0.2);
+
     const isDateInRange = (date: Date) => {
-      if (!startDate || !endDate) return false;
+      if (rangeStartTime === undefined || rangeEndTime === undefined) return false;
       const time = stripTime(date).getTime();
-      return time > startDate.getTime() && time < endDate.getTime();
+      return time > rangeStartTime && time < rangeEndTime;
     };
 
     return (
@@ -1060,75 +1103,97 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             </Text>
           ))}
         </View>
-        {matrix.map((row, r) => (
-          <View key={r} style={[styles.weekRow, calendarDirection]}>
-            {row.map((cell, c) => {
-              if (!cell.inMonth && !showOutsideDays) {
-                return <View key={c} style={styles.dayCell} />;
-              }
+        {matrix.map((row, r) => {
+          const filledDays = showRangeFill ? row.flatMap((cell, index) => {
+            const time = cell.date.getTime();
+            return (cell.inMonth || showOutsideDays) && time >= rangeStartTime && time <= rangeEndTime
+              ? [{ time, index }]
+              : [];
+          }) : [];
+          const first = filledDays[0];
+          const last = filledDays[filledDays.length - 1];
+          const start = first && first.index + (first.time === rangeStartTime ? 0.5 : 0);
+          const end = last && last.index + (last.time === rangeEndTime ? 0.5 : 1);
+          const days = row.map((cell, c) => {
+            if (!cell.inMonth && !showOutsideDays) {
+              return <View key={c} style={styles.dayCell} />;
+            }
 
-              const disabled = !cell.inMonth || !isDateAllowed(cell.date);
-              const isCurrent = !disabled && !range && value !== null && isSameDay(cell.date, selected);
-              const isToday = isSameDay(cell.date, today);
-              const isStartDate = range && startDate && isSameDay(cell.date, startDate);
-              const isEndDate = range && endDate && isSameDay(cell.date, endDate);
-              const inRange = range && isDateInRange(cell.date);
+            const disabled = !cell.inMonth || !isDateAllowed(cell.date);
+            const isCurrent = !disabled && !range && value !== null && isSameDay(cell.date, selected);
+            const isToday = isSameDay(cell.date, today);
+            const isStartDate = range && startDate && isSameDay(cell.date, startDate);
+            const isEndDate = range && endDate && isSameDay(cell.date, endDate);
+            const inRange = range && isDateInRange(cell.date);
 
-              const dayStyles: ViewStyle = {
-                borderRadius: THEME.radii.full,
-                borderWidth: isToday && !isCurrent ? 1 : 0,
-                borderColor: THEME.colors.accent,
-                backgroundColor: isCurrent || isStartDate || isEndDate ? THEME.colors.accent : inRange ? withAlpha(THEME.colors.accent, 0.2) : "transparent",
-              };
-              const txtStyles: TextStyle = {
-                color: isCurrent || isStartDate || isEndDate
-                  ? THEME.colors.onAccent
-                  : disabled
-                  ? THEME.colors.disabledForeground
-                  : inRange
-                  ? THEME.colors.accent
-                  : THEME.colors.foreground,
-                fontSize: THEME.fontSizes.md,
-              };
-              const daySelected = Boolean(isCurrent || isStartDate || isEndDate || inRange);
-              const label = number.format(cell.date.getDate());
-              const defaultContent = (
-                <View style={[styles.dayPill, dayStyles, styleSlots?.day, inRange && styleSlots?.rangeDay]}>
-                  <Text style={[styles.dayText, txtStyles]}>{label}</Text>
-                </View>
-              );
-              return (
-                <TouchableOpacity
-                  key={c}
-                  style={[styles.dayCell, { paddingVertical: 3 }]}
-                  disabled={disabled}
-                  onPress={disabled ? undefined : () => handleSelect(stripTime(cell.date))}
-                  accessibilityRole="button"
-                  accessibilityLabel={a11y.day(stripTime(cell.date), dayFormatter.format(cell.date))}
-                  accessibilityState={{ disabled, selected: daySelected }}
-                  accessibilityHint={[
-                    isToday && a11y.today,
-                    isStartDate && a11y.rangeStart,
-                    isEndDate && a11y.rangeEnd,
-                  ].filter(Boolean).join(", ") || undefined}
-                >
-                  {renderDay ? renderDay({
-                    date: stripTime(cell.date),
-                    label,
-                    inMonth: cell.inMonth,
-                    disabled,
-                    selected: daySelected,
-                    today: isToday,
-                    rangeStart: Boolean(isStartDate),
-                    rangeEnd: Boolean(isEndDate),
-                    inRange: Boolean(inRange),
-                    defaultContent,
-                  }) : defaultContent}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ))}
+            const dayStyles: ViewStyle = {
+              borderRadius: THEME.radii.full,
+              borderWidth: isToday && !isCurrent ? 1 : 0,
+              borderColor: THEME.colors.accent,
+              backgroundColor: isCurrent || isStartDate || isEndDate ? THEME.colors.accent : "transparent",
+            };
+            const txtStyles: TextStyle = {
+              color: isCurrent || isStartDate || isEndDate
+                ? THEME.colors.onAccent
+                : disabled
+                ? THEME.colors.disabledForeground
+                : inRange
+                ? THEME.colors.accent
+                : THEME.colors.foreground,
+              fontSize: THEME.fontSizes.md,
+            };
+            const daySelected = Boolean(isCurrent || isStartDate || isEndDate || inRange);
+            const label = number.format(cell.date.getDate());
+            const defaultContent = (
+              <View style={[styles.dayPill, dayStyles, styleSlots?.day, inRange && styleSlots?.rangeDay]}>
+                <Text style={[styles.dayText, txtStyles]}>{label}</Text>
+              </View>
+            );
+            return (
+              <TouchableOpacity
+                key={c}
+                style={[styles.dayCell, { paddingVertical: 3 }]}
+                disabled={disabled}
+                onPress={disabled ? undefined : () => handleSelect(stripTime(cell.date))}
+                accessibilityRole="button"
+                accessibilityLabel={a11y.day(stripTime(cell.date), dayFormatter.format(cell.date))}
+                accessibilityState={{ disabled, selected: daySelected }}
+                accessibilityHint={[
+                  isToday && a11y.today,
+                  isStartDate && a11y.rangeStart,
+                  isEndDate && a11y.rangeEnd,
+                ].filter(Boolean).join(", ") || undefined}
+              >
+                {renderDay ? renderDay({
+                  date: stripTime(cell.date),
+                  label,
+                  inMonth: cell.inMonth,
+                  disabled,
+                  selected: daySelected,
+                  today: isToday,
+                  rangeStart: Boolean(isStartDate),
+                  rangeEnd: Boolean(isEndDate),
+                  inRange: Boolean(inRange),
+                  defaultContent,
+                }) : defaultContent}
+              </TouchableOpacity>
+            );
+          });
+          if (start !== undefined && end !== undefined) {
+            days.unshift(
+              <View
+                key="range"
+                pointerEvents="none"
+                style={[styles.rangeFill, {
+                  start: `${start / row.length * 100}%`,
+                  end: `${(row.length - end) / row.length * 100}%`,
+                  backgroundColor: rangeFillColor,
+                }]}
+              />
+            );
+          }
+          return <View key={r} style={[styles.weekRow, calendarDirection]}>{days}</View>;
+        })}
       </View>
     );
   };
@@ -1272,13 +1337,27 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
       );
     }
 
-    const rowHeight = TIME_ROW_HEIGHT * Math.max(1, fontScale);
+    const textScale = Math.max(1, fontScale);
+    const bandStyle = styleSlots?.selectionBand;
+    const bandHeight = bandStyle ? StyleSheet.flatten(bandStyle)?.height : undefined;
+    const numericBandHeight = typeof bandHeight === "number" && bandHeight > 0 && Number.isFinite(bandHeight)
+      ? bandHeight
+      : undefined;
+    const defaultRowHeight = TIME_ROW_HEIGHT * textScale;
+    const rowSize = numericBandHeight === undefined
+      ? defaultRowHeight
+      : Math.min(defaultRowHeight, numericBandHeight + 4 * textScale);
+    const rowHeight = Math.round(rowSize * scale) / scale;
+    const labelScale = numericBandHeight === undefined
+      ? 1
+      : Math.min(1, numericBandHeight / (48 * textScale));
+    const columnWidth = Math.max(48, 64 * labelScale) * textScale;
     const hour = selectedHour;
     const minute = selectedMinute;
     const { hours, minutes, periods } = getTimeWheelOptions(timeSlots, selectedTime, is24Hour);
 
     const selectTime = (slot: number | null) => {
-      if (slot === null || slot === selectedTime) return;
+      if (slot === null) return;
       const next = new Date(selected);
       next.setHours(Math.floor(slot / 60), slot % 60, 0, 0);
       setDraft(next);
@@ -1298,16 +1377,17 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                   borderRadius: rowHeight / 2,
                   height: rowHeight,
                 },
-                styleSlots?.selectionBand,
+                bandStyle,
               ]}
             />
           </View>
-          <View style={[styles.timeColumn, styleSlots?.timeColumn]}>
+          <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
             <TimeWheel
-              key={hours.join(",")}
+              key={`${rowHeight}:${hours.join(",")}`}
               options={hours}
               label={a11y.hours}
               rowHeight={rowHeight}
+              labelScale={labelScale}
               reduceMotion={reduceMotion || !wheelMomentum}
               selected={hour}
               theme={THEME}
@@ -1320,14 +1400,15 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             />
           </View>
           <View style={styles.timeSeparator}>
-            <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground }]}>:</Text>
+            <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground, fontSize: 36 * labelScale }]}>:</Text>
           </View>
-          <View style={[styles.timeColumn, styleSlots?.timeColumn]}>
+          <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
             <TimeWheel
-              key={minutes.join(",")}
+              key={`${rowHeight}:${minutes.join(",")}`}
               options={minutes}
               label={a11y.minutes}
               rowHeight={rowHeight}
+              labelScale={labelScale}
               reduceMotion={reduceMotion || !wheelMomentum}
               selected={minute}
               theme={THEME}
@@ -1337,12 +1418,13 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             />
           </View>
           {!is24Hour && (
-            <View style={[styles.ampmColumn, styleSlots?.timeColumn]}>
+            <View style={[styles.ampmColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
               <TimeWheel
-                key={periods.join(",")}
+                key={`${rowHeight}:${periods.join(",")}`}
                 options={periods}
                 label={a11y.period}
                 rowHeight={rowHeight}
+                labelScale={labelScale}
                 reduceMotion={reduceMotion || !wheelMomentum}
                 selected={Math.floor(hour / 12)}
                 theme={THEME}
@@ -1452,6 +1534,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   dayCell: { flex: 1, minWidth: 0, alignItems: "center" },
+  rangeFill: { position: "absolute", top: 3, bottom: 3 },
   dayPill: {
     width: "100%",
     maxWidth: 36,
@@ -1539,7 +1622,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
   },
   timeSeparatorText: {
-    fontSize: 36,
     fontWeight: "200",
   },
   ampmColumn: {

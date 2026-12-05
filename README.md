@@ -8,9 +8,13 @@ Add a calendar, scrollable time wheels, or a date range picker to an Expo or bar
 
 [Install](#install) · [Inline examples](#inline-examples) · [API](#api) · [Run the gallery](#run-the-gallery)
 
-![Date calendar with April 14 selected, dark time wheels set to 14:30, and a teal date range from April 12 to 18](docs/images/picker-modes.png)
+<p>
+  <img src="docs/images/demo-calendar.png" width="240" alt="Android demo showing a selected date in the inline calendar" />
+  <img src="docs/images/demo-time.png" width="240" alt="Android demo showing the dark time wheel set to 14:30" />
+  <img src="docs/images/demo-range.png" width="240" alt="Android demo showing a highlighted date range" />
+</p>
 
-The preview shows the inline picker from this repository. The time wheels support 12- and 24-hour clocks, and the calendar supports locale-aware labels and weekday order.
+Calendar, time wheel, and date range in the Expo demo on Android.
 
 ## Install
 

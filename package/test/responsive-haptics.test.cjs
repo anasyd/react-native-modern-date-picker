@@ -1,3 +1,4 @@
+const { mockAnimated } = require("./support/mock-animated.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { test } = require("node:test");
@@ -6,20 +7,24 @@ const React = require("react");
 
 const pickerSource = fs.readFileSync(require.resolve("../dist/index.js"), "utf8");
 
-function renderPicker(props = {}) {
+function renderPicker(props = {}, { platform = "ios", scale = 1, fontScale = 1 } = {}) {
   const haptics = [];
   const stateUpdates = [];
   const exports = {};
   const native = {
+    Animated: mockAnimated("ScrollView"),
     I18nManager: { isRTL: false },
-    useWindowDimensions: () => ({ height: 320, fontScale: 1 }),
-    Animated: { Value: class {}, View: "AnimatedView" },
+    useWindowDimensions: () => ({ height: 320, fontScale, scale }),
     FlatList: "FlatList",
     Modal: "Modal",
-    Platform: { OS: "ios", select: (options) => options.ios },
+    Platform: { OS: platform, select: (options) => options[platform] ?? options.default },
     Pressable: "Pressable",
     ScrollView: "ScrollView",
-    StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
+    StyleSheet: {
+      create: (styles) => styles,
+      flatten: (styles) => Object.assign({}, ...[styles].flat(Infinity)),
+      hairlineWidth: 1,
+    },
     Text: "Text",
     TouchableOpacity: "TouchableOpacity",
     View: "View",
@@ -119,6 +124,98 @@ test("short and narrow 12-hour sheets can clip outer rows while retaining three 
 });
 
 const scroll = (index) => ({ nativeEvent: { contentOffset: { y: index * 60 } } });
+
+test("Android wheels preserve momentum and snap the last minute to a physical pixel", () => {
+  const scale = 2.8125;
+  const { tree, stateUpdates } = renderPicker({ mode: "time" }, { platform: "android", scale });
+  const [, minute] = findAll(tree, (node) => node.props.accessibilityRole === "adjustable");
+  const rowPixels = Math.round(60 * scale);
+  const offsets = Array.from(minute.props.snapToOffsets);
+  assert.equal(minute.props.snapToInterval, undefined);
+  assert.equal(minute.props.decelerationRate, 0.99);
+  assert.equal(offsets.length, 60);
+  assert.ok(Math.abs(offsets[59] * scale - 59 * rowPixels) < 1e-8);
+  assert.ok(Math.abs(minute.props.contentOffset.y * scale - 5 * rowPixels) < 1e-8);
+
+  const lastRow = { nativeEvent: { contentOffset: { y: offsets[59] } } };
+  minute.props.onScrollBeginDrag(scroll(5));
+  minute.props.onScrollEndDrag(scroll(6));
+  minute.props.onMomentumScrollBegin();
+  minute.props.onMomentumScrollEnd(lastRow);
+  assert.equal(stateUpdates.at(-1).getMinutes(), 59);
+});
+
+test("a thin selection band compacts Android rows and recalculates snap positions", () => {
+  const device = { platform: "android", scale: 2.8125 };
+  const baseline = renderPicker({ mode: "time" }, device);
+  const thin = renderPicker({
+    mode: "time",
+    styleSlots: { selectionBand: { height: 24, borderRadius: 12 } },
+  }, device);
+  const [band] = findAll(thin.tree, (node) => style(node).width === "80%");
+  assert.equal(style(band).height, 24);
+  assert.equal(style(band).borderRadius, 12);
+  const texts = findAll(thin.tree, (node) => node.type === "Text");
+  assert.equal(style(texts.find((node) => node.props.children === ":")).fontSize, 18);
+  const selected = texts.find((node) => node.props.children === "05");
+  const neighbor = texts.find((node) => node.props.children === "06");
+  assert.equal(style(selected).fontSize, 16);
+  assert.equal(style(neighbor).fontSize, style(selected).fontSize);
+  const [position, curvature] = style(selected).transform;
+  assert.equal(position.translateY.outputRange[3], 0);
+  assert.equal(curvature.scaleY.outputRange[3], 1);
+  assert.ok(curvature.scaleY.outputRange[2] >= 0.9);
+  assert.ok(curvature.scaleY.outputRange[4] >= 0.9);
+  assert.ok(curvature.scaleY.outputRange[0] < curvature.scaleY.outputRange[2]);
+  assert.ok(curvature.scaleY.outputRange[6] < curvature.scaleY.outputRange[4]);
+
+  const isWheel = (node) => node.props.accessibilityRole === "adjustable";
+  const baselineWheels = findAll(baseline.tree, isWheel);
+  const rowHeight = Math.round(28 * device.scale) / device.scale;
+  for (const [index, wheel] of findAll(thin.tree, isWheel).entries()) {
+    const original = baselineWheels[index];
+    assert.ok(style(wheel).height < style(original).height);
+    assert.equal(style(wheel).height, rowHeight * 5);
+    assert.equal(wheel.props.contentContainerStyle.paddingVertical, rowHeight * 2);
+    assert.deepEqual(Array.from(wheel.props.snapToOffsets),
+      Array.from(original.props.snapToOffsets, (_, index) => rowHeight * index));
+  }
+  const [, minute] = findAll(thin.tree, isWheel);
+  assert.equal(minute.props.contentOffset.y, rowHeight * 5);
+  const lastRow = { nativeEvent: { contentOffset: { y: rowHeight * 59 } } };
+  minute.props.onScrollBeginDrag();
+  minute.props.onScrollEndDrag({ nativeEvent: { contentOffset: { y: rowHeight * 6 } } });
+  minute.props.onMomentumScrollBegin();
+  minute.props.onMomentumScrollEnd(lastRow);
+  assert.equal(thin.stateUpdates.at(-1).getMinutes(), 59);
+});
+
+test("Android keeps wheel highlights and selections on the same row at different scales", () => {
+  for (const scale of [1, 2.625, 2.8125]) {
+    for (const fontScale of [1, 1.4, 2]) {
+      for (const height of [24, 40, 60]) {
+        const { tree, stateUpdates } = renderPicker({
+          mode: "time",
+          defaultValue: new Date(2025, 0, 1, 9, 58),
+          styleSlots: { selectionBand: { height } },
+        }, { platform: "android", scale, fontScale });
+        const [, minute] = findAll(tree, (node) => node.props.accessibilityLabel === "Hours" ||
+          node.props.accessibilityLabel === "Minutes");
+        const offsets = minute.props.snapToOffsets;
+        const row = offsets[1];
+        const [digit] = findAll(minute, (node) => node.type === "Text" && node.props.children === "58");
+        assert.ok(Math.abs(row * scale - Math.round(row * scale)) < 1e-8);
+        assert.equal(style(minute).height, 5 * row);
+        assert.equal(minute.props.contentOffset.y, offsets[58]);
+        assert.equal(style(digit).transform[0].translateY.inputRange[3], offsets[58]);
+        assert.ok(style(digit).fontSize * fontScale < height);
+        minute.props.onScrollBeginDrag();
+        minute.props.onScrollEndDrag({ nativeEvent: { contentOffset: { y: offsets[59] } } });
+        assert.equal(stateUpdates.at(-1).getMinutes(), 59);
+      }
+    }
+  }
+});
 
 test("hour, minute and period wheels ignore programmatic scrolls and repeated native events", () => {
   const { tree, haptics, stateUpdates } = renderPicker({ mode: "time", is24Hour: false });
