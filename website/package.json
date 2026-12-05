@@ -1,0 +1,13 @@
+{
+  "name": "react-native-modern-date-picker-docs",
+  "private": true,
+  "scripts": {
+    "build": "docusaurus build"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.2",
+    "@docusaurus/preset-classic": "3.10.2",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  }
+}
