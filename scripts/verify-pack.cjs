@@ -11,7 +11,11 @@ assert.equal(reports.length, 1, "Expected exactly one packed artifact");
 const [report] = reports;
 assert.equal(report.name, manifest.name);
 assert.equal(report.version, manifest.version);
-assert.ok(fs.statSync(path.join(root, "package", report.filename)).size > 0);
+const tarballSize = fs.statSync(path.join(root, "package", report.filename)).size;
+const maxTarballSize = 40 * 1024;
+assert.equal(tarballSize, report.size, "Tarball size differs from the npm pack report");
+assert.ok(tarballSize > 0, "Tarball is empty");
+assert.ok(tarballSize <= maxTarballSize, `Tarball is ${tarballSize} bytes, exceeding the ${maxTarballSize}-byte limit`);
 
 const packedFiles = new Set(report.files.map((file) => file.path));
 for (const required of [manifest.main, manifest.types, manifest["react-native"], "package.json", "README.md", "CHANGELOG.md", "LICENSE"]) {
@@ -52,4 +56,4 @@ if (prepareExample === "--prepare-example") {
   }
 }
 
-console.log(`Verified ${report.filename} (${packedFiles.size} files)`);
+console.log(`Verified ${report.filename} (${packedFiles.size} files, ${tarballSize} bytes)`);

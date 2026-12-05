@@ -4,7 +4,7 @@
   "scripts": {
     "build": "cd package && npm run build",
     "pack": "cd package && npm pack",
-    "publish": "cd package && npm publish --access public",
+    "stage:publish": "cd package && npm stage publish --access public",
     "start:example": "npm run build && npm --prefix example start",
     "check": "npm run build && npm --prefix example run typecheck",
     "test": "npm --prefix package test"
