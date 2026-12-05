@@ -8,15 +8,20 @@ trap 'rm -rf "$consumer"' EXIT
 cd -P "$consumer"
 node <<'JS'
 const fs = require("node:fs");
+const runtime = {
+  react: process.env.REACT_VERSION,
+  "react-native": process.env.RN_VERSION,
+  "@types/react": process.env.REACT_TYPES,
+};
+// Pin the list package alongside React Native when npm otherwise resolves
+// its circular React Native peer against the newest release.
+if (process.env.RN_VERSION === "0.81.6") {
+  runtime["@react-native/virtualized-lists"] = process.env.RN_VERSION;
+}
 fs.writeFileSync("package.json", JSON.stringify({
   name: "date-picker-compat-consumer",
   private: true,
-  dependencies: {
-    react: process.env.REACT_VERSION,
-    "react-native": process.env.RN_VERSION,
-    "@types/react": process.env.REACT_TYPES,
-  },
-  overrides: { "react-native": "$react-native" },
+  dependencies: runtime,
 }));
 JS
 deps=(
