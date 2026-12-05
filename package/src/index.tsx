@@ -1355,7 +1355,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           </View>
           <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
             <TimeWheel
-              key={hours.join(",")}
+              key={`${rowHeight}:${hours.join(",")}`}
               options={hours}
               label={a11y.hours}
               rowHeight={rowHeight}
@@ -1376,7 +1376,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           </View>
           <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
             <TimeWheel
-              key={minutes.join(",")}
+              key={`${rowHeight}:${minutes.join(",")}`}
               options={minutes}
               label={a11y.minutes}
               rowHeight={rowHeight}
@@ -1392,7 +1392,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           {!is24Hour && (
             <View style={[styles.ampmColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
               <TimeWheel
-                key={periods.join(",")}
+                key={`${rowHeight}:${periods.join(",")}`}
                 options={periods}
                 label={a11y.period}
                 rowHeight={rowHeight}

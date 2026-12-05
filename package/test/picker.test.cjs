@@ -21,7 +21,7 @@ const native = {
   useWindowDimensions: () => ({ height: 800, fontScale: 1 }),
   FlatList: "FlatList", ScrollView: "ScrollView",
   Platform: { OS: "ios", select: (options) => options.ios },
-  StyleSheet: { create: (styles) => styles },
+  StyleSheet: { create: (styles) => styles, flatten: (style) => style },
   Text: "Text", TouchableOpacity: "TouchableOpacity", View: "View",
 };
 const exported = {};
@@ -347,4 +347,24 @@ test("undefined label overrides retain the default calendar and confirmation lab
   assert.ok(picker.findButton("Done"));
   picker.press("Done");
   assert.deepEqual(picker.calls, [["change", date(1, 5, 17)], ["close"]]);
+});
+
+test("resizing an open wheel reinitializes its offset at the selected minute", (t) => {
+  const pill = (height) => ({ selectionBand: { height } });
+  const picker = renderPicker(t, {
+    mode: "time",
+    defaultValue: date(1, 5, 14, 58),
+    styleSlots: pill(24),
+  });
+  let previous = picker.findWheel("Minutes");
+  for (const [height, rowHeight] of [[40, 44], [60, 60], [24, 28]]) {
+    picker.update({ styleSlots: pill(height) });
+    const wheel = picker.findWheel("Minutes");
+    assert.notEqual(wheel, previous);
+    assert.equal(wheel.props.accessibilityValue.text, "58");
+    assert.equal(wheel.props.contentOffset.y, 58 * rowHeight);
+    previous = wheel;
+  }
+  picker.press("Done");
+  assert.deepEqual(picker.calls, [["change", date(1, 5, 14, 58)], ["close"]]);
 });

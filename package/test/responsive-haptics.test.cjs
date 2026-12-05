@@ -7,14 +7,14 @@ const React = require("react");
 
 const pickerSource = fs.readFileSync(require.resolve("../dist/index.js"), "utf8");
 
-function renderPicker(props = {}, { platform = "ios", scale = 1 } = {}) {
+function renderPicker(props = {}, { platform = "ios", scale = 1, fontScale = 1 } = {}) {
   const haptics = [];
   const stateUpdates = [];
   const exports = {};
   const native = {
     Animated: mockAnimated("ScrollView"),
     I18nManager: { isRTL: false },
-    useWindowDimensions: () => ({ height: 320, fontScale: 1, scale }),
+    useWindowDimensions: () => ({ height: 320, fontScale, scale }),
     FlatList: "FlatList",
     Modal: "Modal",
     Platform: { OS: platform, select: (options) => options[platform] ?? options.default },
@@ -188,6 +188,33 @@ test("a thin selection band compacts Android rows and recalculates snap position
   minute.props.onMomentumScrollBegin();
   minute.props.onMomentumScrollEnd(lastRow);
   assert.equal(thin.stateUpdates.at(-1).getMinutes(), 59);
+});
+
+test("Android keeps wheel highlights and selections on the same row at different scales", () => {
+  for (const scale of [1, 2.625, 2.8125]) {
+    for (const fontScale of [1, 1.4, 2]) {
+      for (const height of [24, 40, 60]) {
+        const { tree, stateUpdates } = renderPicker({
+          mode: "time",
+          defaultValue: new Date(2025, 0, 1, 9, 58),
+          styleSlots: { selectionBand: { height } },
+        }, { platform: "android", scale, fontScale });
+        const [, minute] = findAll(tree, (node) => node.props.accessibilityLabel === "Hours" ||
+          node.props.accessibilityLabel === "Minutes");
+        const offsets = minute.props.snapToOffsets;
+        const row = offsets[1];
+        const [digit] = findAll(minute, (node) => node.type === "Text" && node.props.children === "58");
+        assert.ok(Math.abs(row * scale - Math.round(row * scale)) < 1e-8);
+        assert.equal(style(minute).height, 5 * row);
+        assert.equal(minute.props.contentOffset.y, offsets[58]);
+        assert.equal(style(digit).transform[0].translateY.inputRange[3], offsets[58]);
+        assert.ok(style(digit).fontSize * fontScale < height);
+        minute.props.onScrollBeginDrag();
+        minute.props.onScrollEndDrag({ nativeEvent: { contentOffset: { y: offsets[59] } } });
+        assert.equal(stateUpdates.at(-1).getMinutes(), 59);
+      }
+    }
+  }
 });
 
 test("hour, minute and period wheels ignore programmatic scrolls and repeated native events", () => {
