@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
 - Added caller-owned modal and inline rendering, locale-aware week starts, RTL calendars, and localized wheel labels.
 - Fixed invalid and contradictory constraints, leap-day age cutoffs, same-day ranges, controlled values, and time-wheel snapping.
@@ -9,6 +9,8 @@
 - Added an Expo gallery, package contract tests, and a verified tarball release workflow.
 - Added a compact layout, body height controls, style slots, and configurable wheel momentum and haptics.
 - Added date and time exclusion callbacks, customizable day content and headers, label overrides, initial views, and month change notifications.
+
+- Improved Android wheel momentum and TalkBack announcements, connected the calendar range highlight, and expanded the example with iOS Liquid Glass and Android blur.
 
 ### Upgrading from 1.2.1
 

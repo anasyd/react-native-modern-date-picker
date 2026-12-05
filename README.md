@@ -6,7 +6,7 @@ Add a calendar, scrollable time wheels, or a date range picker to an Expo or bar
 [![CI](https://github.com/anasyd/react-native-modern-date-picker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anasyd/react-native-modern-date-picker/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/anasyd/react-native-modern-date-picker/blob/main/LICENSE)
 
-[Install](#install) · [Inline examples](#inline-examples) · [API](#api) · [Run the gallery](#run-the-gallery)
+[Install](#install) · [Inline examples](#inline-examples) · [Props](#props) · [Run the gallery](#run-the-gallery)
 
 <p>
   <img src="docs/images/demo-calendar.png" width="240" alt="Android demo showing a selected date in the inline calendar" />
@@ -22,11 +22,11 @@ Calendar, time wheel, and date range in the Expo demo on Android.
 npm install @anasyd/react-native-modern-date-picker
 ```
 
-The current npm release, **1.2.1**, uses `open` and `onClose` to control its built-in modal. Follow the [v1.2.1 usage guide](https://github.com/anasyd/react-native-modern-date-picker/blob/v1.2.1/package/README.md) when installing from npm.
+Version 2.0 renders inline. If you use a modal or bottom sheet, your app controls when it opens and closes. Apps staying on 1.x can use the [v1.2.1 usage guide](https://github.com/anasyd/react-native-modern-date-picker/blob/v1.2.1/package/README.md).
 
 ## Inline examples
 
-These examples use the upcoming inline API in this repository. The package declares React 18+ and React Native 0.65+ as peer dependencies.
+The package declares React 18+ and React Native 0.65+ as peer dependencies.
 
 ### Booking date
 
@@ -93,7 +93,7 @@ export default function StayDates() {
 }
 ```
 
-## API
+## Props
 
 | Props | Behavior |
 | --- | --- |
