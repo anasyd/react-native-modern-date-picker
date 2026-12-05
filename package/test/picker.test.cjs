@@ -70,6 +70,9 @@ function renderPicker(t, props = {}) {
     calls,
     update,
     unmount,
+    rangeFills: () => tree.root.findAllByType("View").filter(
+      (node) => node.props.pointerEvents === "none" && node.props.style?.[0]?.position === "absolute"
+    ).map((node) => node.props.style[1]),
     findButton,
     findText: (text) => tree.root.findAllByType("Text").find((node) => node.children.join("") === text),
     findWheel: (label) => wheels().find((node) => node.props.accessibilityLabel === label),
@@ -127,6 +130,21 @@ test("controlled range follows parent changes and clear requests a reset", (t) =
   picker.update({ rangeValue: { start: date(6, 9), end: null } });
   assert.equal(picker.highlighted(date(6, 9)), true);
   assert.equal(picker.calls.length, 1);
+});
+
+test("a range forms one continuous fill per week and leaves same-day ranges round", (t) => {
+  const start = date(1, 6);
+  const end = date(1, 14);
+  const picker = renderPicker(t, { range: true, firstDayOfWeek: 1, rangeValue: { start, end } });
+  const fills = picker.rangeFills();
+  assert.equal(fills.length, 2);
+  assert.equal(fills[0].start, `${0.5 / 7 * 100}%`);
+  assert.equal(fills[0].end, "0%");
+  assert.equal(fills[1].start, "0%");
+  assert.equal(fills[1].end, `${5.5 / 7 * 100}%`);
+  picker.update({ rangeValue: { start, end: start } });
+  assert.deepEqual(picker.rangeFills(), []);
+  assert.equal(picker.highlighted(start), true);
 });
 
 test("uncontrolled range persists through prop updates and clears in place", (t) => {

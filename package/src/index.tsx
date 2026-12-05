@@ -1074,10 +1074,16 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
     return new Intl.DateTimeFormat(locale || undefined, options);
   }, [locale]);
   const renderDays = () => {
+    const rangeStartTime = startDate?.getTime();
+    const rangeEndTime = endDate?.getTime();
+    const showRangeFill = range && rangeStartTime !== undefined &&
+      rangeEndTime !== undefined && rangeStartTime < rangeEndTime;
+    const rangeFillColor = withAlpha(THEME.colors.accent, 0.2);
+
     const isDateInRange = (date: Date) => {
-      if (!startDate || !endDate) return false;
+      if (rangeStartTime === undefined || rangeEndTime === undefined) return false;
       const time = stripTime(date).getTime();
-      return time > startDate.getTime() && time < endDate.getTime();
+      return time > rangeStartTime && time < rangeEndTime;
     };
 
     return (
@@ -1097,75 +1103,97 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             </Text>
           ))}
         </View>
-        {matrix.map((row, r) => (
-          <View key={r} style={[styles.weekRow, calendarDirection]}>
-            {row.map((cell, c) => {
-              if (!cell.inMonth && !showOutsideDays) {
-                return <View key={c} style={styles.dayCell} />;
-              }
+        {matrix.map((row, r) => {
+          const filledDays = showRangeFill ? row.flatMap((cell, index) => {
+            const time = cell.date.getTime();
+            return (cell.inMonth || showOutsideDays) && time >= rangeStartTime && time <= rangeEndTime
+              ? [{ time, index }]
+              : [];
+          }) : [];
+          const first = filledDays[0];
+          const last = filledDays[filledDays.length - 1];
+          const start = first && first.index + (first.time === rangeStartTime ? 0.5 : 0);
+          const end = last && last.index + (last.time === rangeEndTime ? 0.5 : 1);
+          const days = row.map((cell, c) => {
+            if (!cell.inMonth && !showOutsideDays) {
+              return <View key={c} style={styles.dayCell} />;
+            }
 
-              const disabled = !cell.inMonth || !isDateAllowed(cell.date);
-              const isCurrent = !disabled && !range && value !== null && isSameDay(cell.date, selected);
-              const isToday = isSameDay(cell.date, today);
-              const isStartDate = range && startDate && isSameDay(cell.date, startDate);
-              const isEndDate = range && endDate && isSameDay(cell.date, endDate);
-              const inRange = range && isDateInRange(cell.date);
+            const disabled = !cell.inMonth || !isDateAllowed(cell.date);
+            const isCurrent = !disabled && !range && value !== null && isSameDay(cell.date, selected);
+            const isToday = isSameDay(cell.date, today);
+            const isStartDate = range && startDate && isSameDay(cell.date, startDate);
+            const isEndDate = range && endDate && isSameDay(cell.date, endDate);
+            const inRange = range && isDateInRange(cell.date);
 
-              const dayStyles: ViewStyle = {
-                borderRadius: THEME.radii.full,
-                borderWidth: isToday && !isCurrent ? 1 : 0,
-                borderColor: THEME.colors.accent,
-                backgroundColor: isCurrent || isStartDate || isEndDate ? THEME.colors.accent : inRange ? withAlpha(THEME.colors.accent, 0.2) : "transparent",
-              };
-              const txtStyles: TextStyle = {
-                color: isCurrent || isStartDate || isEndDate
-                  ? THEME.colors.onAccent
-                  : disabled
-                  ? THEME.colors.disabledForeground
-                  : inRange
-                  ? THEME.colors.accent
-                  : THEME.colors.foreground,
-                fontSize: THEME.fontSizes.md,
-              };
-              const daySelected = Boolean(isCurrent || isStartDate || isEndDate || inRange);
-              const label = number.format(cell.date.getDate());
-              const defaultContent = (
-                <View style={[styles.dayPill, dayStyles, styleSlots?.day, inRange && styleSlots?.rangeDay]}>
-                  <Text style={[styles.dayText, txtStyles]}>{label}</Text>
-                </View>
-              );
-              return (
-                <TouchableOpacity
-                  key={c}
-                  style={[styles.dayCell, { paddingVertical: 3 }]}
-                  disabled={disabled}
-                  onPress={disabled ? undefined : () => handleSelect(stripTime(cell.date))}
-                  accessibilityRole="button"
-                  accessibilityLabel={a11y.day(stripTime(cell.date), dayFormatter.format(cell.date))}
-                  accessibilityState={{ disabled, selected: daySelected }}
-                  accessibilityHint={[
-                    isToday && a11y.today,
-                    isStartDate && a11y.rangeStart,
-                    isEndDate && a11y.rangeEnd,
-                  ].filter(Boolean).join(", ") || undefined}
-                >
-                  {renderDay ? renderDay({
-                    date: stripTime(cell.date),
-                    label,
-                    inMonth: cell.inMonth,
-                    disabled,
-                    selected: daySelected,
-                    today: isToday,
-                    rangeStart: Boolean(isStartDate),
-                    rangeEnd: Boolean(isEndDate),
-                    inRange: Boolean(inRange),
-                    defaultContent,
-                  }) : defaultContent}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ))}
+            const dayStyles: ViewStyle = {
+              borderRadius: THEME.radii.full,
+              borderWidth: isToday && !isCurrent ? 1 : 0,
+              borderColor: THEME.colors.accent,
+              backgroundColor: isCurrent || isStartDate || isEndDate ? THEME.colors.accent : "transparent",
+            };
+            const txtStyles: TextStyle = {
+              color: isCurrent || isStartDate || isEndDate
+                ? THEME.colors.onAccent
+                : disabled
+                ? THEME.colors.disabledForeground
+                : inRange
+                ? THEME.colors.accent
+                : THEME.colors.foreground,
+              fontSize: THEME.fontSizes.md,
+            };
+            const daySelected = Boolean(isCurrent || isStartDate || isEndDate || inRange);
+            const label = number.format(cell.date.getDate());
+            const defaultContent = (
+              <View style={[styles.dayPill, dayStyles, styleSlots?.day, inRange && styleSlots?.rangeDay]}>
+                <Text style={[styles.dayText, txtStyles]}>{label}</Text>
+              </View>
+            );
+            return (
+              <TouchableOpacity
+                key={c}
+                style={[styles.dayCell, { paddingVertical: 3 }]}
+                disabled={disabled}
+                onPress={disabled ? undefined : () => handleSelect(stripTime(cell.date))}
+                accessibilityRole="button"
+                accessibilityLabel={a11y.day(stripTime(cell.date), dayFormatter.format(cell.date))}
+                accessibilityState={{ disabled, selected: daySelected }}
+                accessibilityHint={[
+                  isToday && a11y.today,
+                  isStartDate && a11y.rangeStart,
+                  isEndDate && a11y.rangeEnd,
+                ].filter(Boolean).join(", ") || undefined}
+              >
+                {renderDay ? renderDay({
+                  date: stripTime(cell.date),
+                  label,
+                  inMonth: cell.inMonth,
+                  disabled,
+                  selected: daySelected,
+                  today: isToday,
+                  rangeStart: Boolean(isStartDate),
+                  rangeEnd: Boolean(isEndDate),
+                  inRange: Boolean(inRange),
+                  defaultContent,
+                }) : defaultContent}
+              </TouchableOpacity>
+            );
+          });
+          if (start !== undefined && end !== undefined) {
+            days.unshift(
+              <View
+                key="range"
+                pointerEvents="none"
+                style={[styles.rangeFill, {
+                  start: `${start / row.length * 100}%`,
+                  end: `${(row.length - end) / row.length * 100}%`,
+                  backgroundColor: rangeFillColor,
+                }]}
+              />
+            );
+          }
+          return <View key={r} style={[styles.weekRow, calendarDirection]}>{days}</View>;
+        })}
       </View>
     );
   };
@@ -1506,6 +1534,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   dayCell: { flex: 1, minWidth: 0, alignItems: "center" },
+  rangeFill: { position: "absolute", top: 3, bottom: 3 },
   dayPill: {
     width: "100%",
     maxWidth: 36,
