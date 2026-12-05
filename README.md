@@ -128,6 +128,8 @@ npm ci --prefix example
 npm run start:example
 ```
 
+The [glass example](./example/GlassPicker.js) uses a transparent picker inside a caller-owned surface. It shows native Liquid Glass on supported iOS devices, frosted blur on Android 12 and later, and a solid surface on older devices or when iOS Reduce Transparency is enabled. The gallery also lets you choose Solid manually. To use the same wrapper in an Expo app, run `npx expo install expo-glass-effect expo-blur`.
+
 Run `npm test` for the package tests and `npm run check` to type-check the example. See [contributing and releases](https://github.com/anasyd/react-native-modern-date-picker/blob/main/CONTRIBUTING.md) and the [changelog](https://github.com/anasyd/react-native-modern-date-picker/blob/main/package/CHANGELOG.md).
 
 ## Other React Native pickers

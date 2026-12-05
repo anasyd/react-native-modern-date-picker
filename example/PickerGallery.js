@@ -8,6 +8,7 @@ import {
 import { playPickerHaptic } from "./haptics";
 import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
 
+import GlassPicker from "./GlassPicker";
 import { AppointmentForm, LocalizedCalendar, NativeComparison } from "./GalleryScenarios";
 import { Button, Choice, demoTheme, PickerModal, SelectedValue, styles } from "./GalleryUI";
 
@@ -158,6 +159,7 @@ export default function PickerGallery({ onBack }) {
             <Choice key={name} label={name} checked={name === themeName} onPress={() => setThemeName(name)} />
           ))}
         </View>
+        <GlassPicker />
         <AppointmentForm theme={theme} />
         <LocalizedCalendar theme={theme} />
         <NativeComparison theme={theme} wide={wide} />
