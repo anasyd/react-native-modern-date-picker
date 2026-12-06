@@ -1,7 +1,7 @@
 export type TimeBounds = { hour: number; minute: number };
 
-export const TIME_ROW_HEIGHT = 60;
-export const TIME_WHEEL_HEIGHT = TIME_ROW_HEIGHT * 5;
+export const TIME_ROW_HEIGHT = 32;
+export const TIME_WHEEL_HEIGHT = 216;
 export const TIME_WHEEL_PADDING = (TIME_WHEEL_HEIGHT - TIME_ROW_HEIGHT) / 2;
 
 function timeInMinutes(time: TimeBounds): number {

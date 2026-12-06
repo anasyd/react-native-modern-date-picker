@@ -119,7 +119,9 @@ export default function StayDates() {
 | `labels`, `accessibilityLabels` | Override visible text and screen-reader labels. |
 | `theme`, `style`, `testID` | Configure theme tokens, container styles, and a test selector. |
 | `compact`, `minBodyHeight`, `maxBodyHeight` | Use narrower padding and a shorter default body, or set the body height limits in points. The minimum is capped by the available window height. |
+| `renderSelectionBand` | Draw a custom time-wheel pill with `(borderRadius, { tintColor, colorScheme })`. The default solid pill uses the theme accent, and selected labels use its contrasting text color. |
 | `styleSlots` | Override the body, header, calendar, day, range day, time column, selection band, or action styles. |
+| `loopTimeWheels` | Set to `true` to wrap the hour and minute wheels through the available values. Defaults to `false`. AM/PM stays bounded. |
 | `wheelMomentum` | Set to `false` to reduce wheel momentum. The picker also respects the system Reduce Motion setting. |
 | `onHaptic`, `haptics`, `hapticStyle` | Supply an adapter for light and medium feedback. Override or disable day, month, year, and time feedback individually, or set `haptics={false}` to disable it globally. |
 
@@ -192,7 +194,7 @@ Connect your app’s haptic provider through `onHaptic`. The callback receives `
 
 ## Run the gallery
 
-From the repository root, use Node.js 22.13 or later to start the Expo example. Try date and time modes, age and business-hour limits, and the light, dark, and plum themes.
+From the repository root, use Node.js 22.13 or later to start the Expo example. All examples share one screen. Use the switches at the top to change between light and dark themes and between glass and solid picker surfaces.
 
 ```sh
 npm ci --prefix package
@@ -200,7 +202,7 @@ npm ci --prefix example
 npm run start:example
 ```
 
-The [glass example](https://github.com/anasyd/react-native-modern-date-picker/blob/main/example/GlassPicker.js) uses a transparent picker inside a caller-owned surface. It shows native Liquid Glass on supported iOS devices, frosted blur on Android 12 and later, and a solid surface on older devices or when iOS Reduce Transparency is enabled. The gallery also lets you choose Solid manually. To use the same wrapper in an Expo app, run `npx expo install expo-glass-effect expo-blur`.
+The [glass example](https://github.com/anasyd/react-native-modern-date-picker/blob/main/example/GlassPicker.js) uses a transparent picker inside a caller-owned surface. It shows native Liquid Glass on supported iOS devices, frosted blur on Android 12 and later, and a solid surface on older devices or when iOS Reduce Transparency is enabled. To use the same wrapper in an Expo app, run `npx expo install expo-glass-effect expo-blur`.
 
 Run `npm test` for the package tests and `npm run check` to type-check the example. See [contributing and releases](https://github.com/anasyd/react-native-modern-date-picker/blob/main/CONTRIBUTING.md) and the [changelog](https://github.com/anasyd/react-native-modern-date-picker/blob/main/package/CHANGELOG.md).
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0
+
+- Add optional looping time wheels and custom renderers for calendar selections and the wheel selection band.
+- Improve wheel sizing and fast scrolling, and adapt selection tints to the active theme.
+
 ## 2.0.0
 
 - Added caller-owned modal and inline rendering, locale-aware week starts, RTL calendars, and localized wheel labels.

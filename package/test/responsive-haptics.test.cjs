@@ -123,13 +123,13 @@ test("short and narrow 12-hour sheets can clip outer rows while retaining three 
   assert.equal(style(period).flex, 0.8);
 });
 
-const scroll = (index) => ({ nativeEvent: { contentOffset: { y: index * 60 } } });
+const scroll = (index) => ({ nativeEvent: { contentOffset: { y: index * 32 } } });
 
 test("Android wheels preserve momentum and snap the last minute to a physical pixel", () => {
   const scale = 2.8125;
   const { tree, stateUpdates } = renderPicker({ mode: "time" }, { platform: "android", scale });
   const [, minute] = findAll(tree, (node) => typeof node.props.onScrollBeginDrag === "function");
-  const rowPixels = Math.round(60 * scale);
+  const rowPixels = Math.round(32 * scale);
   const offsets = Array.from(minute.props.snapToOffsets);
   assert.equal(minute.props.snapToInterval, undefined);
   assert.equal(minute.props.decelerationRate, 0.99);
@@ -176,7 +176,7 @@ test("a thin selection band compacts Android rows and recalculates snap position
     const original = baselineWheels[index];
     assert.ok(style(wheel).height < style(original).height);
     assert.equal(style(wheel).height, rowHeight * 5);
-    assert.equal(wheel.props.contentContainerStyle.paddingVertical, rowHeight * 2);
+    assert.ok(Math.abs(wheel.props.contentContainerStyle.paddingVertical - rowHeight * 2) < 1e-8);
     assert.deepEqual(Array.from(wheel.props.snapToOffsets),
       Array.from(original.props.snapToOffsets, (_, index) => rowHeight * index));
   }
@@ -278,4 +278,30 @@ test("a reset suppresses programmatic momentum and a later gesture can return to
   assert.equal(wheel.accept(2), false);
   wheel.beginDrag(2);
   assert.equal(wheel.accept(1), true);
+});
+
+test("time pill and selected labels use the package theme for solid and custom materials", () => {
+  for (const [preset, accent, ink, tint] of [
+    ["light", "#123456", "#ffffff", "rgba(18,52,86,0.87)"],
+    ["dark", "#dcfbea", "#0f1115", "rgba(220,251,234,0.87)"],
+  ]) {
+    for (const glass of [false, true]) {
+      let appearance;
+      const { tree } = renderPicker({
+        mode: "time", is24Hour: false, theme: { preset, palette: { accent } },
+        renderSelectionBand: glass ? (_, value) => { appearance = value; return null; } : undefined,
+      });
+      const [band] = findAll(tree, node => style(node).width === "80%");
+      assert.equal(style(band).backgroundColor, glass ? "transparent" : accent);
+      if (glass) {
+        assert.equal(appearance.colorScheme, preset === "dark" ? "light" : "dark");
+        assert.equal(appearance.tintColor, tint);
+      }
+      const selected = findAll(tree, node => node.type === "Text" &&
+        (style(node).fontWeight === "600" || node.props.children === ":") &&
+        ["09","05","AM",":"].includes(node.props.children));
+      assert.equal(selected.length, 4);
+      for (const label of selected) assert.equal(style(label).color, ink);
+    }
+  }
 });

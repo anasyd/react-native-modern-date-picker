@@ -3,7 +3,7 @@ name: Cancel and confirm a time change
 ---
 - launchApp:
     clearState: true
-- tapOn: "Open time wheel"
+- tapOn: "Change time"
 - assertVisible: "Select Time"
 - swipe:
     start: 59%, 55%

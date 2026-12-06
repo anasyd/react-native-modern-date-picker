@@ -83,8 +83,8 @@ test("centers first and last fixed-height rows and maps offsets deterministicall
     assert.equal(getWheelIndex(-90, count), 0);
     assert.equal(getWheelIndex(10000, count), count - 1);
   }
-  assert.equal(getWheelIndex(29.99, 2), 0);
-  assert.equal(getWheelIndex(30, 2), 1);
+  assert.equal(getWheelIndex(15.99, 2), 0);
+  assert.equal(getWheelIndex(16, 2), 1);
   assert.equal(getWheelIndex(0, 0), -1);
   assert.equal(getWheelIndex(NaN, 2), -1);
 });

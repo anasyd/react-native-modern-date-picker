@@ -1,6 +1,8 @@
 import React from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+export const darkCardColor = "#1c2924";
 
 export const demoTheme = {
   preset: "light",
@@ -9,6 +11,7 @@ export const demoTheme = {
 };
 
 export function Button({ title, onPress, disabled = false, variant = "secondary" }) {
+  const styles = useStyles();
   const primary = variant === "primary";
   return (
     <Pressable
@@ -30,6 +33,7 @@ export function Button({ title, onPress, disabled = false, variant = "secondary"
 }
 
 export function Choice({ label, language, checked, onPress }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="radio"
@@ -44,6 +48,7 @@ export function Choice({ label, language, checked, onPress }) {
 }
 
 export function SelectedValue({ value, format = { dateStyle: "medium" }, locale }) {
+  const styles = useStyles();
   return (
     <Text style={styles.detail} accessibilityLiveRegion="polite" accessibilityLanguage={value ? locale : undefined}>
       {value ? value.toLocaleString(locale, format) : "No selection"}
@@ -52,24 +57,25 @@ export function SelectedValue({ value, format = { dateStyle: "medium" }, locale 
 }
 
 export function PickerModal({ open, close, title, closeLabel = "Cancel", children }) {
+  const styles = useStyles();
   return (
     <Modal transparent visible={open} onRequestClose={close}>
       {open && (
         <SafeAreaView style={styles.overlay}>
-          <ScrollView contentContainerStyle={styles.modalContainer} nestedScrollEnabled>
+          <View style={styles.modalContainer}>
             <View style={styles.modalCard} accessibilityViewIsModal>
               {title && <Text style={styles.cardTitle} accessibilityRole="header">{title}</Text>}
               {children}
               <Button title={closeLabel} onPress={close} variant="quiet" />
             </View>
-          </ScrollView>
+          </View>
         </SafeAreaView>
       )}
     </Modal>
   );
 }
 
-export const styles = StyleSheet.create({
+const lightStyles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f2f6f3" },
   gallery: {
     width: "100%",
@@ -95,6 +101,8 @@ export const styles = StyleSheet.create({
   primaryButtonLabel: { color: "#fff" },
   themeOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   themeOption: {
+    alignItems: "center",
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
     minHeight: 48,
@@ -114,7 +122,7 @@ export const styles = StyleSheet.create({
   card: { padding: 16, gap: 12, backgroundColor: "#fff", borderRadius: 20 },
   cardTitle: { fontSize: 19, fontWeight: "700", color: "#142b26" },
   detail: { fontSize: 15, lineHeight: 21, color: "#4f655d" },
-  inline: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: "#c1d2c9" },
+  inline: { borderWidth: StyleSheet.hairlineWidth, borderColor: "#c1d2c9" },
   overlay: { flex: 1, backgroundColor: "rgba(11,31,27,0.64)" },
   modalContainer: { flexGrow: 1, justifyContent: "center", padding: 16 },
   modalCard: {
@@ -127,3 +135,28 @@ export const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
 });
+
+
+const darkStyles = {
+  ...lightStyles,
+  ...Object.fromEntries(Object.entries({
+    screen: { backgroundColor: "#101815" },
+    card: { backgroundColor: darkCardColor },
+    modalCard: { backgroundColor: darkCardColor },
+    title: { color: "#eff8f2" },
+    heading: { color: "#eff8f2" },
+    cardTitle: { color: "#eff8f2" },
+    detail: { color: "#bfd0c6" },
+    button: { backgroundColor: "#31453b" },
+    themeOption: {
+    alignItems: "center",
+    justifyContent: "center", backgroundColor: "#31453b" },
+    buttonLabel: { color: "#d9eee0" },
+    themeLabel: { color: "#d9eee0" },
+  }).map(([key, override]) => [key, StyleSheet.compose(lightStyles[key], override)])),
+};
+
+export const AppearanceContext = React.createContext({ dark: false, glass: false });
+export function useStyles() {
+  return React.useContext(AppearanceContext).dark ? darkStyles : lightStyles;
+}

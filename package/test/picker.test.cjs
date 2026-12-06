@@ -84,7 +84,7 @@ function renderPicker(t, props = {}) {
     wheelIndices: () => wheels().map((wheel) => Number(wheel.props.accessibilityValue.text)),
     scroll: (column, index) => act(() => {
       const wheel = wheels()[column];
-      const event = { nativeEvent: { contentOffset: { y: index * 60 } } };
+      const event = { nativeEvent: { contentOffset: { y: index * 32 } } };
       wheel.props.onScrollBeginDrag(event);
       wheel.props.onScroll(event);
       wheel.props.onScrollEndDrag(event);
@@ -385,4 +385,16 @@ test("resizing an open wheel reinitializes its offset at the selected minute", (
   }
   picker.press("Done");
   assert.deepEqual(picker.calls, [["change", date(1, 5, 14, 58)], ["close"]]);
+});
+
+test("looping wheels wrap through available hours and minutes without carrying", (t) => {
+  const picker = renderPicker(t, {
+    mode: "time", loopTimeWheels: true, minuteInterval: 15, defaultValue: date(1, 15, 23, 45),
+  });
+  picker.scroll(1, 8);
+  assert.deepEqual(picker.wheelIndices(), [23, 0]);
+  picker.scroll(0, 48);
+  assert.deepEqual(picker.wheelIndices(), [0, 0]);
+  act(() => picker.findWheel("Minutes").props.onAccessibilityAction({ nativeEvent: { actionName: "decrement" } }));
+  assert.deepEqual(picker.wheelIndices(), [0, 45]);
 });

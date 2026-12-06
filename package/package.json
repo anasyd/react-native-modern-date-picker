@@ -1,6 +1,6 @@
 {
   "name": "@anasyd/react-native-modern-date-picker",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Customizable React Native calendar, date and time wheels, and range picker for Expo and bare apps",
   "repository": {
     "type": "git",

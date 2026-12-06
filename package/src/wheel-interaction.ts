@@ -5,6 +5,9 @@ export function createWheelInteraction() {
   let selected: number;
 
   return {
+    isDragging() {
+      return phase === "dragging";
+    },
     isActive() {
       return phase === "dragging" || phase === "momentum";
     },

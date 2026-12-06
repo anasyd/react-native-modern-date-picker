@@ -155,15 +155,15 @@ test("24-hour wheels omit the period and scale row geometry with system text siz
   assert.equal(control("Minutes").props.accessibilityValue.text, "05");
   const wheels = root.findAllByType("ScrollView").filter((view) => view.props.accessibilityRole === "adjustable");
   assert.equal(wheels.length, 2);
-  assert.equal(wheels[0].props.snapToInterval, 120);
-  assert.equal(wheels[0].props.contentContainerStyle.paddingVertical, 240);
+  assert.equal(wheels[0].props.snapToInterval, 64);
+  assert.equal(wheels[0].props.contentContainerStyle.paddingVertical, 184);
 });
 
 test("reduced motion updates the wheel deceleration without dismissing the picker", async (t) => {
   const { control } = await mount(t, { mode: "time" });
   assert.equal(control("Hours").props.decelerationRate, 0);
   act(() => onReduceMotionChange(false));
-  assert.equal(control("Hours").props.decelerationRate, "fast");
+  assert.equal(control("Hours").props.decelerationRate, 0.994);
 });
 
 test("Android announces one new minute through its adjustable control", async (t) => {
@@ -180,4 +180,43 @@ test("Android announces one new minute through its adjustable control", async (t
   act(() => minute.props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
   assert.equal(control("Minutes").props.accessibilityValue.text, "35");
   assert.deepEqual(announcements, ["Minutes, 35"]);
+});
+
+test("a looping wheel recenters during the drag and keeps fractional offsets at either edge", async (t) => {
+  const { control } = await mount(t, {
+    mode: "time", loopTimeWheels: true, minuteInterval: 15, defaultValue: new Date(2024, 4, 15, 9, 0),
+  });
+  const wheel = () => control("Minutes").props;
+  act(() => wheel().onScrollBeginDrag());
+  const middle = wheel().contentOffset.y / 32;
+  for (const [row, centralRow, value] of [[middle * 2 + 1, middle + 1, "15"], [2, middle + 2, "30"]]) {
+    act(() => wheel().onScroll({ nativeEvent: { contentOffset: { y: row * 32 + 3 } } }));
+    assert.equal(scrollOffsets.at(-1), centralRow * 32 + 3);
+    assert.equal(wheel().accessibilityValue.text, value);
+    const selectedLabels = control("Minutes").findAllByType("Text").filter(node => node.props.children === value);
+    assert.ok(selectedLabels.length > 1);
+    for (const label of selectedLabels) {
+      assert.equal(label.props.style.opacity, 1);
+      assert.deepEqual(Array.from(label.props.style.transform, transform => Object.entries(transform)), [[["scaleY", 1]]]);
+    }
+  }
+});
+
+test("a fling through hour 19 can coast past 19 again without a scroll command", async (t) => {
+  const { control } = await mount(t, { mode: "time", loopTimeWheels: true, defaultValue: new Date(2024, 4, 15, 19) });
+  const wheel = () => control("Hours").props;
+  const start = wheel().contentOffset.y;
+  const event = steps => ({ nativeEvent: { contentOffset: { y: start + steps * 32 } } });
+  act(() => {
+    wheel().onScrollBeginDrag();
+    wheel().onScrollEndDrag(event(2));
+    wheel().onMomentumScrollBegin();
+  });
+  for (const steps of [23, 24, 25, 48, 49]) {
+    act(() => wheel().onScroll(event(steps)));
+    assert.equal(Number(wheel().accessibilityValue.text), (19 + steps) % 24);
+    assert.deepEqual(scrollOffsets, []);
+  }
+  act(() => wheel().onMomentumScrollEnd(event(49)));
+  assert.equal(control("Hours").props.accessibilityValue.text, "20");
 });

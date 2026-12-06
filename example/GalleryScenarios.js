@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Platform, Text, View } from "react-native";
-import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
+import ModernDatePicker from "./GlassPicker";
 import { playPickerHaptic } from "./haptics";
-import { Button, Choice, PickerModal, SelectedValue, styles } from "./GalleryUI";
+import { AppearanceContext, Button, Choice, PickerModal, SelectedValue, useStyles } from "./GalleryUI";
 
 const dateFormat = { dateStyle: "full", calendar: "gregory" };
 const appointmentFormat = {
@@ -30,7 +30,8 @@ const locales = [
   { tag: "ar-EG", label: "العربية" },
 ];
 
-export function LocalizedCalendar({ theme }) {
+export function LocalizedCalendar() {
+  const styles = useStyles();
   const [locale, setLocale] = useState("en-US");
   const [date, setDate] = useState(() => daysFromToday(0));
 
@@ -57,14 +58,15 @@ export function LocalizedCalendar({ theme }) {
         value={date}
         onChange={setDate}
         onHaptic={playPickerHaptic}
-        theme={theme}
+
         style={styles.inline}
       />
     </View>
   );
 }
 
-export function AppointmentForm({ theme }) {
+export function AppointmentForm() {
+  const styles = useStyles();
   const [appointment, setAppointment] = useState(null);
   const [editing, setEditing] = useState(false);
   const [bounds] = useState(() => ({
@@ -110,7 +112,7 @@ export function AppointmentForm({ theme }) {
           minTime={minTime}
           maxTime={maxTime}
           minuteInterval={15}
-          theme={theme}
+
           style={styles.inline}
         />
       </PickerModal>
@@ -118,7 +120,9 @@ export function AppointmentForm({ theme }) {
   );
 }
 
-export function NativeComparison({ theme, wide }) {
+export function NativeComparison({ wide }) {
+  const { dark } = React.useContext(AppearanceContext);
+  const styles = useStyles();
   const [date, setDate] = useState(() => daysFromToday(0));
   const [open, setOpen] = useState(false);
   const [bounds] = useState(() => ({
@@ -141,7 +145,7 @@ export function NativeComparison({ theme, wide }) {
             minDate={bounds.minimumDate}
             maxDate={bounds.maximumDate}
             onHaptic={playPickerHaptic}
-            theme={theme}
+
             style={styles.inline}
           />
         </View>
@@ -163,6 +167,7 @@ export function NativeComparison({ theme, wide }) {
               <PickerModal open={open} close={close} title="Native date picker" closeLabel="Close">
                 <DateTimePicker
                   {...bounds}
+                  themeVariant={dark ? "dark" : "light"}
                   display="spinner"
                   style={styles.nativeSpinner}
                   mode="date"

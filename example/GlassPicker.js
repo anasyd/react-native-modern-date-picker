@@ -1,27 +1,27 @@
-import React, { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef, useState, useContext } from "react";
+import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import { BlurTargetView, BlurView } from "expo-blur";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
-import ModernDatePicker from "@anasyd/react-native-modern-date-picker";
-import { Choice, demoTheme, SelectedValue, styles } from "./GalleryUI";
-import { playPickerHaptic } from "./haptics";
+import ModernDatePicker, { createTheme } from "@anasyd/react-native-modern-date-picker";
+import { AppearanceContext, darkCardColor, demoTheme } from "./GalleryUI";
 
 const nativeGlass = Platform.OS === "ios" && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
 const androidBlur = Platform.OS === "android" && Number(Platform.Version) >= 31;
+const lightTheme = createTheme(demoTheme);
+const darkTheme = createTheme({ preset: "dark", palette: { primary: darkCardColor, accent: "#99dcc7" }, overrides: { shadows: {} } });
 const clear = { backgroundColor: "transparent" };
 const slots = { header: clear, body: clear };
-const timeFormat = { hour: "2-digit", minute: "2-digit" };
+function renderGlassBand(borderRadius, scheme, tintColor) {
+  return <GlassView pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { borderRadius }]} glassEffectStyle="regular" colorScheme={scheme} tintColor={tintColor} />;
+}
 
-export default function GlassPicker() {
+export default function GlassPicker(props) {
   const target = useRef(null);
-  const [enabled, setEnabled] = useState(true);
+  const { dark, glass: enabled } = useContext(AppearanceContext);
+  const theme = dark ? darkTheme : lightTheme;
+  const scheme = theme.colorScheme;
+  const selectionScheme = dark ? "light" : "dark";
   const [reduceTransparency, setReduceTransparency] = useState(Platform.OS === "ios");
-  const [time, setTime] = useState(() => {
-    const initial = new Date();
-    initial.setHours(14, 30, 0, 0);
-    return initial;
-  });
-
   useEffect(() => {
     if (!nativeGlass) return;
     let current = true;
@@ -41,47 +41,34 @@ export default function GlassPicker() {
   const showGlass = enabled && !reduceTransparency && (nativeGlass || androidBlur);
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle} accessibilityRole="header">Glass time picker</Text>
-      <View style={styles.themeOptions} accessibilityRole="radiogroup">
-        <Choice label="Glass" checked={enabled} onPress={() => setEnabled(true)} />
-        <Choice label="Solid" checked={!enabled} onPress={() => setEnabled(false)} />
-      </View>
-      <Text style={styles.detail} accessibilityLiveRegion="polite">
-        {showGlass ? (nativeGlass ? "Liquid Glass" : "Frosted blur") : "Solid surface"}
-      </Text>
-      <SelectedValue value={time} format={timeFormat} />
-      <View style={local.surface}>
-        {showGlass && (
-          <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <BlurTargetView ref={target} style={local.backdrop}>
-              <View style={local.wash} />
-            </BlurTargetView>
-            {nativeGlass ? (
-              <GlassView style={local.material} glassEffectStyle="regular" colorScheme="light" tintColor="#ffffff66" />
-            ) : (
-              <BlurView style={local.material} blurTarget={target} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={72} />
-            )}
-          </View>
-        )}
-        <ModernDatePicker
-          mode="time"
-          value={time}
-          onChange={setTime}
-          onHaptic={playPickerHaptic}
-          theme={demoTheme}
-          maxBodyHeight={220}
-          style={showGlass ? clear : undefined}
-          styleSlots={showGlass ? slots : undefined}
-        />
-      </View>
+    <View style={[local.surface, props.style]}>
+      {showGlass && (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {androidBlur && <BlurTargetView ref={target} style={StyleSheet.absoluteFill} />}
+          {nativeGlass ? (
+            <GlassView style={local.material} glassEffectStyle="regular" colorScheme={scheme} />
+          ) : (
+            <BlurView style={local.material} blurTarget={target} blurMethod="dimezisBlurViewSdk31Plus" tint={scheme} intensity={72} />
+          )}
+        </View>
+      )}
+      <ModernDatePicker
+        {...props}
+        theme={theme}
+        style={[local.inner, showGlass && clear]}
+        styleSlots={showGlass ? slots : undefined}
+        selectedDayTextColor={showGlass && nativeGlass ? theme.colors.onAccent : undefined}
+        renderCalendarSelection={showGlass && nativeGlass ? part => part === "endpoint"
+          ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 18, backgroundColor: theme.colors.accent + "55" }]} />
+          : renderGlassBand(18, selectionScheme, theme.colors.accent + "dd") : undefined}
+        renderSelectionBand={showGlass && nativeGlass ? (radius, appearance) => renderGlassBand(radius, appearance.colorScheme, appearance.tintColor) : undefined}
+      />
     </View>
   );
 }
 
 const local = StyleSheet.create({
   surface: { width: "100%", maxWidth: 400, alignSelf: "center", borderRadius: 20, overflow: "hidden" },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "#d9ece4" },
-  wash: { position: "absolute", width: "65%", height: "175%", right: "-17%", top: "-20%", borderRadius: 140, backgroundColor: "#c6d9ee", transform: [{ rotate: "32deg" }] },
-  material: { ...StyleSheet.absoluteFill, borderRadius: 20, overflow: "hidden" },
+  inner: { borderRadius: 0 },
+  material: { ...StyleSheet.absoluteFill, borderRadius: 20 },
 });

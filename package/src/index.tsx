@@ -47,6 +47,7 @@ import {
   getWheelIndex,
   nearestTimeSlot,
   TIME_ROW_HEIGHT,
+  TIME_WHEEL_HEIGHT,
 } from "./time-picker";
 
 import { createWheelInteraction } from "./wheel-interaction";
@@ -476,7 +477,11 @@ export type ModernDatePickerProps = {
   minBodyHeight?: number;
   maxBodyHeight?: number;
   styleSlots?: PickerStyleSlots;
+  selectedDayTextColor?: TextStyle["color"];
+  renderCalendarSelection?: (part: "day" | "range" | "endpoint") => React.ReactNode;
+  renderSelectionBand?: (borderRadius: number, appearance: { tintColor: string; colorScheme: "light" | "dark" }) => React.ReactNode;
   wheelMomentum?: boolean;
+  loopTimeWheels?: boolean;
 };
 
 export type PickerStyleSlots = Partial<Record<
@@ -502,41 +507,56 @@ function TimeWheel({
   options,
   selected,
   labelFor,
+  selectedTextColor,
   theme,
   onSelect,
   style,
   label,
   rowHeight,
   labelScale,
+  wheelHeight,
+  labelSize,
   reduceMotion,
+  loop = false,
 }: {
+  loop?: boolean;
   label: string;
   rowHeight: number;
   labelScale: number;
+  wheelHeight: number;
+  labelSize: number;
   reduceMotion: boolean;
   options: number[];
   selected: number;
   labelFor: (option: number) => string;
+  selectedTextColor: string;
   theme: Theme;
   onSelect: (option: number) => void;
   style: StyleProp<ViewStyle>;
 }) {
   const selectedIndex = options.indexOf(selected);
-  const selectedOffset = Math.max(0, selectedIndex) * rowHeight;
+  const looping = loop && options.length > 1;
+  // Leave several screens of travel on both sides so a fast fling can coast across revolutions.
+  const bufferRows = looping ? Math.ceil(Math.max(24, 16 * wheelHeight / rowHeight) / options.length) * options.length : 0;
+  const rows = useMemo(() => bufferRows ? Array.from(
+    { length: options.length + 2 * bufferRows }, (_, index) => options[index % options.length]
+  ) : options, [bufferRows, options]);
+  const centerIndex = Math.max(0, selectedIndex) + bufferRows;
+  const selectedOffset = centerIndex * rowHeight;
   const isAndroid = Platform.OS === "android";
   // Android truncates a snap interval in pixels. Absolute offsets avoid cumulative drift.
   const snapOffsets = useMemo(
-    () => isAndroid ? options.map((_, index) => index * rowHeight) : undefined,
-    [isAndroid, options.length, rowHeight]
+    () => isAndroid ? Array.from({ length: rows.length }, (_, index) => index * rowHeight) : undefined,
+    [isAndroid, rows.length, rowHeight]
   );
   const initialOffset = useRef({ x: 0, y: selectedOffset });
   const lastOffset = useRef(selectedOffset);
-  const lastIndex = useRef(selectedIndex);
+  const lastIndex = useRef(centerIndex);
   const pendingAnnouncement = useRef<number | null>(null);
   const interaction = useRef(createWheelInteraction()).current;
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const [scrollOffset] = useState(() => new Animated.Value(selectedOffset));
-  const rowProfiles = useMemo(() => Array.from({ length: options.length }, (_, index) => {
+  const rowProfiles = useMemo(() => Array.from({ length: looping ? 0 : rows.length }, (_, index) => {
     const inputRange = [-3, -2, -1, 0, 1, 2, 3].map((offset) => (index + offset) * rowHeight);
     const project = (outputRange: number[]) =>
       scrollOffset.interpolate({ inputRange, outputRange, extrapolate: "clamp" });
@@ -547,26 +567,36 @@ function TimeWheel({
         { scaleY: project([0.48, 0.78, 0.95, 1, 0.95, 0.78, 0.48]) },
       ],
     };
-  }), [options.length, rowHeight, scrollOffset]);
+  }), [looping, rows.length, rowHeight, scrollOffset]);
 
   useEffect(() => {
     // Selection updates from a drag can render after a newer native scroll event.
     if (interaction.isActive()) return;
-    if (lastIndex.current !== selectedIndex || lastOffset.current !== selectedOffset) {
+    if (looping && lastIndex.current % options.length === selectedIndex) return;
+    if (lastIndex.current !== centerIndex || lastOffset.current !== selectedOffset) {
       lastOffset.current = selectedOffset;
-      lastIndex.current = selectedIndex;
+      lastIndex.current = centerIndex;
       scrollOffset.setValue(selectedOffset);
       scrollRef.current?.scrollTo({ y: selectedOffset, animated: false });
     }
-  }, [interaction, scrollOffset, selectedOffset, selectedIndex]);
+  }, [interaction, scrollOffset, selectedOffset, centerIndex, looping, options.length, selectedIndex]);
 
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = getWheelIndex(event.nativeEvent.contentOffset.y, options.length, rowHeight);
-    if (index >= 0 && interaction.accept(index)) {
-      lastIndex.current = index;
-      lastOffset.current = index * rowHeight;
-      onSelect(options[index]);
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>, allowRecenter = true) => {
+    if (!interaction.isActive()) return;
+    const offset = event.nativeEvent.contentOffset.y;
+    const index = getWheelIndex(offset, rows.length, rowHeight);
+    if (index < 0) return;
+    const logicalIndex = index % options.length;
+    lastIndex.current = index;
+    lastOffset.current = offset;
+    const visibleMargin = Math.ceil(wheelHeight / rowHeight / 2) + 1;
+    if (looping && allowRecenter && interaction.isDragging() && (index < visibleMargin || index >= rows.length - visibleMargin)) {
+      // Move to identical rows before the end becomes visible, even with the finger down.
+      lastIndex.current = bufferRows + logicalIndex;
+      lastOffset.current = offset + (lastIndex.current - index) * rowHeight;
+      scrollRef.current?.scrollTo({ y: lastOffset.current, animated: false });
     }
+    if (interaction.accept(logicalIndex)) onSelect(options[logicalIndex]);
   };
   const scrollListener = useRef(handleScroll);
   useEffect(() => { scrollListener.current = handleScroll; });
@@ -593,8 +623,9 @@ function TimeWheel({
     accessibilityActions: [{ name: "increment" }, { name: "decrement" }],
     onAccessibilityAction: ({ nativeEvent }: NativeSyntheticEvent<{ actionName: string }>) => {
       const step = nativeEvent.actionName === "increment" ? 1 : nativeEvent.actionName === "decrement" ? -1 : 0;
-      if (step === 0 || options[selectedIndex + step] === undefined) return;
-      const next = options[selectedIndex + step];
+      const index = looping ? (selectedIndex + step + options.length) % options.length : selectedIndex + step;
+      if (step === 0 || options[index] === undefined) return;
+      const next = options[index];
       if (isAndroid) pendingAnnouncement.current = next;
       onSelect(next);
     },
@@ -605,49 +636,68 @@ function TimeWheel({
       ref={scrollRef}
       style={style}
       {...(isAndroid ? { importantForAccessibility: "no-hide-descendants" as const } : accessibilityProps)}
-      contentContainerStyle={{ paddingVertical: rowHeight * 2 }}
+      contentContainerStyle={{ paddingVertical: (wheelHeight - rowHeight) / 2 }}
       contentOffset={initialOffset.current}
       contentInsetAdjustmentBehavior="never"
       showsVerticalScrollIndicator={false}
       snapToOffsets={snapOffsets}
       snapToInterval={isAndroid ? undefined : rowHeight}
       snapToAlignment={isAndroid ? undefined : "start"}
-      decelerationRate={reduceMotion ? 0 : isAndroid ? 0.99 : "fast"}
+      decelerationRate={reduceMotion ? 0 : isAndroid ? 0.99 : 0.994}
       overScrollMode="never"
       scrollEventThrottle={16}
-      onScrollBeginDrag={() => interaction.beginDrag(selectedIndex)}
+      onScrollBeginDrag={() => interaction.beginDrag(lastIndex.current % options.length)}
       onScrollEndDrag={(event) => {
-        handleScroll(event);
+        handleScroll(event, false);
         interaction.endDrag();
       }}
       onMomentumScrollBegin={() => interaction.beginMomentum()}
       onMomentumScrollEnd={(event) => {
-        handleScroll(event);
+        handleScroll(event, false);
         interaction.reset();
+        if (looping) {
+          const centered = bufferRows + lastIndex.current % options.length;
+          if (centered !== lastIndex.current || lastOffset.current !== centered * rowHeight) {
+            lastIndex.current = centered;
+            lastOffset.current = centered * rowHeight;
+            scrollOffset.setValue(lastOffset.current);
+            scrollRef.current?.scrollTo({ y: lastOffset.current, animated: false });
+          }
+        }
       }}
-      onScroll={animatedScroll}
+      onScroll={looping ? handleScroll : animatedScroll}
       nestedScrollEnabled
     >
-      {options.map((option, index) => (
-        <View
-          key={option}
-          style={[styles.timeItem, { height: rowHeight }]}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Animated.Text
-            style={{
-              color: option === selected ? theme.colors.foreground : theme.colors.mutedForeground,
-              fontSize: 32 * labelScale,
-              fontWeight: option === selected ? "600" : "400",
-              fontVariant: ["tabular-nums"],
-              ...rowProfiles[index],
-            }}
+      {rows.map((option, index) => {
+        // Repeated rows must look identical when the native scroll view recenters.
+        // Keep each label in its own row and derive its curvature from the logical value.
+        const distance = Math.abs(index % options.length - selectedIndex);
+        const steps = Math.min(distance, options.length - distance, 3);
+        const profile = looping ? {
+          opacity: [1, 1, 0.82, 0.45][steps],
+          transform: [{ scaleY: [1, 0.95, 0.78, 0.48][steps] }],
+        } : rowProfiles[index];
+        return (
+          <View
+            key={index}
+            style={[styles.timeItem, { height: rowHeight }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           >
-            {labelFor(option)}
-          </Animated.Text>
-        </View>
-      ))}
+            <Animated.Text
+              style={{
+                color: option === selected ? selectedTextColor : theme.colors.mutedForeground,
+                fontSize: labelSize * labelScale,
+                fontWeight: option === selected ? "600" : "400",
+                fontVariant: ["tabular-nums"],
+                ...profile,
+              }}
+            >
+              {labelFor(option)}
+            </Animated.Text>
+          </View>
+        );
+      })}
     </Animated.ScrollView>
   );
 
@@ -695,7 +745,11 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   minBodyHeight,
   maxBodyHeight,
   styleSlots,
+  selectedDayTextColor,
+  renderCalendarSelection,
+  renderSelectionBand,
   wheelMomentum = true,
+  loopTimeWheels = false,
 }) => {
   // Resolve THEME: prefer context, then create from prop, else default
   const ctx = useTheme();
@@ -791,7 +845,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
   const { height: windowHeight, fontScale, scale = 1 } = useWindowDimensions();
   const horizontalPadding = compact ? THEME.space.xs : THEME.space.md;
   const availableHeight = Math.max(64, windowHeight - 140);
-  const defaultMaxHeight = compact ? 304 : 360;
+  const defaultMaxHeight = viewMode === "time" ? TIME_WHEEL_HEIGHT * Math.max(1, fontScale) : compact ? 304 : 360;
   const maxHeight = maxBodyHeight && Number.isFinite(maxBodyHeight) && maxBodyHeight > 0
     ? maxBodyHeight
     : defaultMaxHeight;
@@ -1133,8 +1187,8 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
           }) : [];
           const first = filledDays[0];
           const last = filledDays[filledDays.length - 1];
-          const start = first && first.index + (first.time === rangeStartTime ? 0.5 : 0);
-          const end = last && last.index + (last.time === rangeEndTime ? 0.5 : 1);
+          const start = first && first.index + (!renderCalendarSelection && first.time === rangeStartTime ? 0.5 : 0);
+          const end = last && last.index + (!renderCalendarSelection && last.time === rangeEndTime ? 0.5 : 1);
           const days = row.map((cell, c) => {
             if (!cell.inMonth && !showOutsideDays) {
               return <View key={c} style={styles.dayCell} />;
@@ -1151,15 +1205,15 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
               borderRadius: THEME.radii.full,
               borderWidth: isToday && !isCurrent ? 1 : 0,
               borderColor: THEME.colors.accent,
-              backgroundColor: isCurrent || isStartDate || isEndDate ? THEME.colors.accent : "transparent",
+              backgroundColor: (isCurrent || isStartDate || isEndDate) && !renderCalendarSelection ? THEME.colors.accent : "transparent",
             };
             const txtStyles: TextStyle = {
               color: isCurrent || isStartDate || isEndDate
-                ? THEME.colors.onAccent
+                ? selectedDayTextColor ?? (renderCalendarSelection ? THEME.colors.foreground : THEME.colors.onAccent)
                 : disabled
                 ? THEME.colors.disabledForeground
                 : inRange
-                ? THEME.colors.accent
+                ? (renderCalendarSelection ? selectedDayTextColor ?? THEME.colors.foreground : THEME.colors.accent)
                 : THEME.colors.foreground,
               fontSize: THEME.fontSizes.md,
             };
@@ -1167,6 +1221,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             const label = number.format(cell.date.getDate());
             const defaultContent = (
               <View style={[styles.dayPill, dayStyles, styleSlots?.day, inRange && styleSlots?.rangeDay]}>
+                {(isCurrent || isStartDate || isEndDate) && renderCalendarSelection?.(showRangeFill && (isStartDate || isEndDate) ? "endpoint" : "day")}
                 <Text style={[styles.dayText, txtStyles]}>{label}</Text>
               </View>
             );
@@ -1208,9 +1263,11 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 style={[styles.rangeFill, {
                   start: `${start / row.length * 100}%`,
                   end: `${(row.length - end) / row.length * 100}%`,
-                  backgroundColor: rangeFillColor,
+                  backgroundColor: renderCalendarSelection ? "transparent" : rangeFillColor,
                 }]}
-              />
+              >
+                {renderCalendarSelection?.("range")}
+              </View>
             );
           }
           return <View key={r} style={[styles.weekRow, calendarDirection]}>{days}</View>;
@@ -1360,15 +1417,21 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
 
     const textScale = Math.max(1, fontScale);
     const bandStyle = styleSlots?.selectionBand;
-    const bandHeight = bandStyle ? StyleSheet.flatten(bandStyle)?.height : undefined;
+    const band = bandStyle ? StyleSheet.flatten(bandStyle) : undefined;
+    const bandHeight = band?.height;
+    const selectedTextColor = typeof band?.backgroundColor === "string" && hexToRgb(band.backgroundColor)
+      ? ensureReadable(THEME.colors.onAccent, band.backgroundColor)
+      : THEME.colors.onAccent;
     const numericBandHeight = typeof bandHeight === "number" && bandHeight > 0 && Number.isFinite(bandHeight)
       ? bandHeight
       : undefined;
     const defaultRowHeight = TIME_ROW_HEIGHT * textScale;
     const rowSize = numericBandHeight === undefined
       ? defaultRowHeight
-      : Math.min(defaultRowHeight, numericBandHeight + 4 * textScale);
+      : Math.min(60 * textScale, numericBandHeight + 4 * textScale);
     const rowHeight = Math.round(rowSize * scale) / scale;
+    const wheelHeight = numericBandHeight === undefined ? TIME_WHEEL_HEIGHT * textScale : rowHeight * 5;
+    const labelSize = numericBandHeight === undefined ? 23.5 : 32;
     const labelScale = numericBandHeight === undefined
       ? 1
       : Math.min(1, numericBandHeight / (48 * textScale));
@@ -1388,26 +1451,35 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
 
     return (
       <View style={styles.timeViewport}>
-        <View style={[styles.timePickerContainer, { height: rowHeight * 5 }]}>
-          <View style={styles.timeSelectionIndicator} pointerEvents="none">
+        <View style={[styles.timePickerContainer, { height: wheelHeight, width: "100%", maxWidth: 320 * textScale, alignSelf: "center" }]}>
+          <View style={styles.timeSelectionIndicator} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View
               style={[
                 styles.selectionBox,
                 {
-                  backgroundColor: withAlpha(THEME.colors.accent, 0.05),
+                  backgroundColor: renderSelectionBand ? "transparent" : THEME.colors.accent,
                   borderRadius: rowHeight / 2,
                   height: rowHeight,
                 },
                 bandStyle,
               ]}
-            />
+            >
+              {renderSelectionBand?.((numericBandHeight ?? rowHeight) / 2, {
+                tintColor: withAlpha(THEME.colors.accent, 0.87),
+                colorScheme: THEME.colorScheme === "dark" ? "light" : "dark",
+              })}
+            </View>
           </View>
           <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
             <TimeWheel
               key={`${rowHeight}:${hours.join(",")}`}
+              loop={loopTimeWheels}
               options={hours}
               label={a11y.hours}
               rowHeight={rowHeight}
+              wheelHeight={wheelHeight}
+              selectedTextColor={selectedTextColor}
+              labelSize={labelSize}
               labelScale={labelScale}
               reduceMotion={reduceMotion || !wheelMomentum}
               selected={hour}
@@ -1417,7 +1489,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 timeSlots.filter((slot) => Math.floor(slot / 60) === option),
                 option * 60 + minute
               ))}
-              style={[styles.timeList, { height: rowHeight * 5 }]}
+              style={[styles.timeList, { height: wheelHeight }]}
             />
           </View>
           <View
@@ -1425,21 +1497,25 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <Text style={[styles.timeSeparatorText, { color: THEME.colors.foreground, fontSize: 36 * labelScale }]}>:</Text>
+            <Text style={[styles.timeSeparatorText, { color: selectedTextColor, fontSize: (numericBandHeight === undefined ? 23.5 : 36) * labelScale }]}>:</Text>
           </View>
           <View style={[styles.timeColumn, { maxWidth: columnWidth }, styleSlots?.timeColumn]}>
             <TimeWheel
               key={`${rowHeight}:${minutes.join(",")}`}
+              loop={loopTimeWheels}
               options={minutes}
               label={a11y.minutes}
               rowHeight={rowHeight}
+              wheelHeight={wheelHeight}
+              selectedTextColor={selectedTextColor}
+              labelSize={labelSize}
               labelScale={labelScale}
               reduceMotion={reduceMotion || !wheelMomentum}
               selected={minute}
               theme={THEME}
               labelFor={formatNumber}
               onSelect={(option) => selectTime(hour * 60 + option)}
-              style={[styles.timeList, { height: rowHeight * 5 }]}
+              style={[styles.timeList, { height: wheelHeight }]}
             />
           </View>
           {!is24Hour && (
@@ -1449,6 +1525,9 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                 options={periods}
                 label={a11y.period}
                 rowHeight={rowHeight}
+                wheelHeight={wheelHeight}
+                selectedTextColor={selectedTextColor}
+                labelSize={labelSize}
                 labelScale={labelScale}
                 reduceMotion={reduceMotion || !wheelMomentum}
                 selected={Math.floor(hour / 12)}
@@ -1458,7 +1537,7 @@ const ModernDatePicker: React.FC<ModernDatePickerProps> = ({
                   timeSlots.filter((slot) => Math.floor(slot / 720) === period),
                   get24Hour(getDisplayHour(hour), period) * 60 + minute
                 ))}
-                style={[styles.ampmList, { height: rowHeight * 5 }]}
+                style={[styles.ampmList, { height: wheelHeight }]}
               />
             </View>
           )}

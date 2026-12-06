@@ -55,15 +55,15 @@ test('time mode preserves hours and minutes from the initial value', () => {
   const { default: Picker } = load();
   const tree = Picker({ mode: 'time', value: new Date(2026, 9, 24, 15, 37), haptics: false });
   const lists = wheels(tree);
-  assert.equal(lists[0].props.contentOffset.y / 60, 15);
-  assert.equal(lists[1].props.contentOffset.y / 60, 37);
+  assert.equal(lists[0].props.contentOffset.y / lists[0].props.snapToInterval, 15);
+  assert.equal(lists[1].props.contentOffset.y / lists[1].props.snapToInterval, 37);
 });
 test('maxDate permits time later on its calendar day and intervals never use a negative index', () => {
   const { default: Picker } = load();
   const tree = Picker({ mode: 'time', value: new Date(2026, 9, 24, 15, 37), maxDate: new Date(2026, 9, 24), minuteInterval: 15, haptics: false });
   const lists = wheels(tree);
-  assert.equal(lists[0].props.contentOffset.y / 60, 15);
-  assert.equal(lists[1].props.contentOffset.y / 60, 2);
+  assert.equal(lists[0].props.contentOffset.y / lists[0].props.snapToInterval, 15);
+  assert.equal(lists[1].props.contentOffset.y / lists[1].props.snapToInterval, 2);
 });
 test('AM/PM offers only available periods', () => {
   const { default: Picker } = load();
