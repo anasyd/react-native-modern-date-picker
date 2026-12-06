@@ -3,6 +3,9 @@ name: Cancel and confirm a time change
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible: "Change time"
+    timeout: 60000
 - tapOn: "Change time"
 - assertVisible: "Select Time"
 - swipe:

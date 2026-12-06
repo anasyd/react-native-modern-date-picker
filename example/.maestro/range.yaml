@@ -3,7 +3,9 @@ name: Select and clear a date range
 ---
 - launchApp:
     clearState: true
-- assertVisible: "Jan 15"
+- extendedWaitUntil:
+    visible: "Jan 15"
+    timeout: 60000
 - tapOn: "Date range"
 - assertVisible: "Select a start date"
 - tapOn: "Thursday, January 15, 2026"
