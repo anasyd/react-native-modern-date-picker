@@ -9,9 +9,9 @@ Add a calendar, scrollable time wheels, or a date range picker to an Expo or bar
 [Install](#install) · [Inline examples](#inline-examples) · [Props](#props) · [Run the gallery](#run-the-gallery)
 
 <p>
-  <img src="https://raw.githubusercontent.com/anasyd/react-native-modern-date-picker/HEAD/docs/images/demo-calendar.png" width="240" alt="Android demo showing a selected date in the inline calendar" />
-  <img src="https://raw.githubusercontent.com/anasyd/react-native-modern-date-picker/HEAD/docs/images/demo-time.png" width="240" alt="Android demo showing the dark time wheel set to 14:30" />
-  <img src="https://raw.githubusercontent.com/anasyd/react-native-modern-date-picker/HEAD/docs/images/demo-range.png" width="240" alt="Android demo showing a highlighted date range" />
+  <img src="https://raw.githubusercontent.com/anasyd/react-native-modern-date-picker/HEAD/docs/images/ios-calendar.png" width="240" alt="iPhone showing the inline date picker" />
+  <img src="https://raw.githubusercontent.com/anasyd/react-native-modern-date-picker/HEAD/docs/images/ios-time.png" width="240" alt="iPhone showing the time wheels with the glass selection pill" />
+  <img src="https://raw.githubusercontent.com/anasyd/react-native-modern-date-picker/HEAD/docs/images/ios-range.png" width="240" alt="iPhone showing a selected date range" />
 </p>
 
 Calendar, time wheel, and date range in the Expo demo on Android.

@@ -13,11 +13,11 @@ Add a calendar, scrollable time wheels, or a date range picker to an Expo or bar
 
 <div class="picker-screenshots">
 
-![Android demo showing a selected date in the inline calendar](./images/demo-calendar.png)
+![iPhone showing the inline date picker](./images/ios-calendar.png)
 
-![Android demo showing the dark time wheel set to 14:30](./images/demo-time.png)
+![iPhone showing the time wheels with the glass selection pill](./images/ios-time.png)
 
-![Android demo showing a highlighted date range](./images/demo-range.png)
+![iPhone showing a selected date range](./images/ios-range.png)
 
 </div>
 
